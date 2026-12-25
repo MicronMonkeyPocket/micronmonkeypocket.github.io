@@ -2,7 +2,7 @@
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 // 遮住金額時，所有金額都從這三個函式出來
 let HIDE=false;
-const wan=n=>{if(n==null)return'未填';if(HIDE)return'••• 萬';const a=Math.abs(n);return(n<0?'−':'')+(a>=1e6?Math.round(a/1e4).toLocaleString('en-US'):(Math.round(a/1e3)/10).toLocaleString('en-US'))+' 萬'};
+const wan=n=>{if(n==null)return'未填';if(HIDE)return'••• 萬';const a=Math.abs(n),r=Math.round(a),s=n<0&&r?'−':'';return s+(r<1e4?r.toLocaleString('en-US')+' 元':(a>=1e6?Math.round(a/1e4).toLocaleString('en-US'):(Math.round(a/1e3)/10).toLocaleString('en-US'))+' 萬')};
 const full=n=>n==null?'未填':HIDE?'•••':(n<0?'−':'')+Math.abs(Math.round(n)).toLocaleString('en-US');
 const step=m=>{const p=10**Math.floor(Math.log10(Math.max(m,1)));return[.5,1,2,2.5,5,10].map(x=>x*p).find(s=>m/s<=4)};
 const axis=(v)=>HIDE?'••':(v/1e4).toLocaleString('en-US');

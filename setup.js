@@ -30,6 +30,7 @@ const Q=[
 {ic:'pen',t:'薪水',get:'匯入後會有：總薪酬走勢、所得稅、ESPP 估算',shots:[['薪資單','最近幾個月，要看得到實發金額和 ESPP 扣款'],['不用截圖','直接打字說每年的月薪、職等、獎金，記得多少說多少']],tip:'',
  p:`第 4 題：薪水。附上薪資單，或我直接打字告訴你。
 請列出每個月的實際入帳金額、ESPP 扣款；還有每一年的月薪、職等、整年獎金。
+公司的年度調薪是每年 11/1 生效，所以每一年的月薪，請用那年 1 到 10 月領的；11 月調完的新月薪記在下一年。分不清楚就問我。
 只記得調薪幅度時，請幫我換算成月薪。`},
 {ic:'bank',t:'存款、信用卡、貸款',get:'匯入後會有：淨資產、繳費提醒、還款進度',shots:[['銀行 App','存款總覽'],['信用卡帳單','每張卡的結帳日和繳費日，還有每個月的應繳總額'],['貸款明細','剩餘本金、利率、每月還款、開始日期、總期數']],tip:'',
  p:`第 5 題：存款、信用卡和貸款。
@@ -72,7 +73,7 @@ const final=today=>`全部給完了。請把前面確認過的內容整理成一
 - accounts.currency：台幣 TWD，外幣用三個英文字母的代碼（美金 USD、日圓 JPY、英鎊 GBP、歐元 EUR、人民幣 CNY…），balance 填原幣金額，不要換算。同一家銀行有好幾種外幣就分開列。
 - rsu_vests 放第 2 題已經發生的「分配」，同一天加總成一筆。rsu_grants 放第 3 題，成權表過去和未來的都要列。
 - sells.lot：RSU 歸屬的股票（Long Share Holdings）填 "RSU"，ESPP 填 "ESPP"，其他填 null。proceeds 是賣出拿到的總金額。
-- salary.monthly 是調薪後的月薪，bonus 是那一年的獎金總額。months.pay 是實際入帳金額，months.card 是那個月所有信用卡帳單加總。
+- salary.year 那年 1 到 10 月領的月薪填 monthly。年度調薪 11/1 生效，11 月以後的新月薪填在下一年（例如 2026/11 調完的，year 填 2027）。bonus 是那一年的獎金總額。months.pay 是實際入帳金額，months.card 是那個月所有信用卡帳單加總。
 - loans.type：house 房貸、car 車貸、credit 信貸、study 學貸、other 其他。rate 是年利率百分比。
 - fixed.category：live 生活、home 居住、car 車子、ins 保險、tax 稅、family 家人、sub 訂閱、invest 定期定額、etc 其他。frequency：month 或 year。貸款和信用卡費不要放這裡。
 - houses.type：presale 預售屋、house 成屋。taxes.year 是所得年度，不是繳稅那一年。`;
@@ -95,7 +96,7 @@ function parse(j,today){const G=[],bad=[],add=(title,items)=>{items=items.filter
  if(hist.size)add('RSU 歸屬紀錄',[{...it(`${hist.size} 次，共 ${ht} 股`,[...hist.keys()].sort()[0].replaceAll('-','/')+' 到 '+[...hist.keys()].sort().at(-1).replaceAll('-','/'),[]),hist}]);
  const sells=arr(j.sells).map(x=>{const d=day(x.date),n=pos(x.shares),m=String(x.market||'US').toUpperCase(),s=String(x.symbol??'').toUpperCase().trim(),p=pos(x.price)??(pos(x.proceeds)&&n?pos(x.proceeds)/n:null);if(!d||!n||!p||!['TW','US'].includes(m)||!/^[A-Z0-9.\-]{1,10}$/.test(s)||d>today)return skip('賣出',x);const lot=['RSU','ESPP'].includes(x.lot)?x.lot:null;return{d,n,m,s,p,lot,c:nn(x.cost)}}).filter(Boolean);
  add('賣出紀錄',sells.map((x,i)=>({...it(`${x.s}${x.lot?`（${x.lot}）`:''} ${x.n} 股`,`${x.d.replaceAll('-','/')}，每股 ${x.m==='US'?'US$':''}${x.p.toFixed(2)}`,[R('sells',`${x.s}-${x.d}-${x.n}`.toLowerCase(),clean({market:x.m,symbol:x.s,name:x.s==='MU'?'美光':x.s,d:x.d,shares:x.n,price:x.p,cost:x.c,fee:0,lot:x.lot}))]),sell:x})));
- add('薪水',arr(j.salary).map(x=>{const y=yr(x.year),b=pos(x.monthly),i=nn(x.bonus),g=T(x.grade,10);return!y||b==null&&i==null?skip('薪水',x):it(`${y} 年`,[b!=null?`月薪 ${b.toLocaleString('en-US')}`:'',g?`職等 ${g}`:'',i?`獎金 ${i.toLocaleString('en-US')}`:''].filter(Boolean).join('，'),[R('years',y,{...clean({base:b,ipp:i,grade:g||null}),...(b!=null?{ups:null}:{})})],b!=null&&(b<20000||b>2e6)?'月薪看起來怪怪的，請確認':'')}));
+ add('薪水',arr(j.salary).map(x=>{const y=yr(x.year),b=pos(x.monthly),i=nn(x.bonus),g=T(x.grade,10);return!y||b==null&&i==null?skip('薪水',x):it(`${y} 年`,[b!=null?`月薪 ${b.toLocaleString('en-US')}（${y-1}/11 起）`:'',g?`職等 ${g}`:'',i?`獎金 ${i.toLocaleString('en-US')}`:''].filter(Boolean).join('，'),[R('years',y,{...clean({base:b,ipp:i,grade:g||null}),...(b!=null?{ups:null}:{})})],b!=null&&(b<20000||b>2e6)?'月薪看起來怪怪的，請確認':'')}));
  add('每月收支',arr(j.months).map(x=>{const m=ym(x.month),o=clean({pay:nn(x.pay),espp:nn(x.espp),cardAll:nn(x.card),misc:nn(x.other)});return!m||m>today.slice(0,7)||!Object.keys(o).length?skip('每月',x):it(m.replace('-','/'),[['薪資',o.pay],['ESPP',o.espp],['卡費',o.cardAll],['其他',o.misc]].filter(v=>v[1]!=null).map(v=>`${v[0]} ${v[1].toLocaleString('en-US')}`).join('，'),[R('months',m,o)])}));
  const aa=arr(j.accounts).map(x=>({name:T(x.bank,20),v:nn(x.balance),m:ym(x.month)||today.slice(0,7),cur:String(x.currency||'TWD').toUpperCase().trim()})).filter(x=>x.name&&x.v!=null),ac=aa.filter(x=>x.cur==='TWD'||x.cur==='NTD'),fc=aa.filter(x=>CUR[x.cur]);for(const x of aa)if(!ac.includes(x)&&!fc.includes(x))skip('存款',x);
  if(fc.length)add('外幣存款',[{...it(`${fc.length} 筆外幣`,fc.map(x=>`${x.name} ${x.v.toLocaleString('en-US')} ${CUR[x.cur]}`).join('、'),[]),fc}]);
