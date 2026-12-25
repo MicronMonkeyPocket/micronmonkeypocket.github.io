@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>MONEY光光</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self'; connect-src 'self' https://yfblydrtiosjltjjrzve.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="description" content="個人記帳與財務規劃：淨資產、收支、持股漲跌和未來試算。">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="theme-color" content="#06222e">
+<meta name="apple-mobile-web-app-title" content="MONEY光光">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="out">
+<nav id="nav" aria-label="主選單"></nav>
+<main id="view" tabindex="-1"><div class="hero"><div class="in"><p class="cap">MONEY光光</p><p class="big">讀取中…</p></div></div></main>
+<dialog id="sheet" aria-labelledby="sheet-t"></dialog>
+<div id="toast" role="status" hidden></div>
+<div id="tip" hidden></div>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="model.js"></script>
+<script src="charts.js"></script>
+<script src="banks.js"></script>
+<script src="db.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
