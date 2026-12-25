@@ -1,24 +1,26 @@
 // 圖表：依容器寬度繪製，附觸控與鍵盤提示
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const wan=n=>{if(n==null)return'未填';const a=Math.abs(n);return(n<0?'−':'')+(a>=1e6?Math.round(a/1e4).toLocaleString('en-US'):(Math.round(a/1e3)/10).toLocaleString('en-US'))+' 萬'};
-const full=n=>n==null?'未填':(n<0?'−':'')+Math.abs(Math.round(n)).toLocaleString('en-US');
+// 遮住金額時，所有金額都從這三個函式出來
+let HIDE=false;
+const wan=n=>{if(n==null)return'未填';if(HIDE)return'••• 萬';const a=Math.abs(n);return(n<0?'−':'')+(a>=1e6?Math.round(a/1e4).toLocaleString('en-US'):(Math.round(a/1e3)/10).toLocaleString('en-US'))+' 萬'};
+const full=n=>n==null?'未填':HIDE?'•••':(n<0?'−':'')+Math.abs(Math.round(n)).toLocaleString('en-US');
 const step=m=>{const p=10**Math.floor(Math.log10(Math.max(m,1)));return[.5,1,2,2.5,5,10].map(x=>x*p).find(s=>m/s<=4)};
-const axis=(v)=>(v/1e4).toLocaleString('en-US');
+const axis=(v)=>HIDE?'••':(v/1e4).toLocaleString('en-US');
 const jobs=new Map(),ro=new ResizeObserver(es=>es.forEach(e=>jobs.get(e.target)?.()));
 function plot(id,draw){const el=document.getElementById(id);if(!el)return;const job=()=>{const W=el.clientWidth,H=el.clientHeight;if(W)el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(el.dataset.label||'')}">${draw(W,H)}</svg>`};const old=jobs.has(el);jobs.set(el,job);if(old)job();else ro.observe(el)}
 function clearPlots(){for(const el of jobs.keys())ro.unobserve(el);jobs.clear()}
 const hot=(x,w,H,tip,act)=>`<rect${act?` data-do="${act}" role="button" style="cursor:pointer"`:''} x="${x}" y="0" width="${Math.max(w,1)}" height="${H}" fill="transparent" tabindex="0" data-tip="${esc(tip)}"/>`;
 // 折線：series=[{pts:[{t,v}],c,area,dash}], marks=[{t,name}]
-function line(id,series,{tip,marks=[],bleed=false,zero=true,end=true,fmt,dots=false,hollow,sel,pick,cover=[]}={}){plot(id,(W,H)=>{const all=series.flatMap(s=>s.pts);if(!all.length)return'';
+function line(id,series,{tip,marks=[],bleed=false,zero=true,end=true,fmt,dots=false,hollow,sel,pick,cover=[],yl=axis,vl=wan}={}){plot(id,(W,H)=>{const all=series.flatMap(s=>s.pts);if(!all.length)return'';
  let hi=Math.max(...all.map(p=>p.v),...cover),lo=Math.min(...all.map(p=>p.v),zero?0:Infinity);const s=step(hi-Math.min(lo,0)||1);hi=Math.ceil(hi/s)*s||s;lo=lo<0?Math.floor(lo/s)*s:zero?0:Math.floor(lo/s)*s;
  const l=bleed?0:50,r=bleed?0:12,top=26,b=26,t0=Math.min(...all.map(p=>p.t)),t1=Math.max(...all.map(p=>p.t)),pad=dots?18:bleed?0:8,x=t=>l+pad+(t1===t0?.5:(t-t0)/(t1-t0))*(W-l-r-2*pad),y=v=>H-b-(v-lo)/(hi-lo)*(H-b-top);let g='';
- if(!bleed)for(let v=lo;v<=hi+1;v+=s)g+=`<line x1="${l}" x2="${W-r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${l-8}" y="${y(v)+4}" text-anchor="end">${axis(v)}</text>`;
+ if(!bleed)for(let v=lo;v<=hi+1;v+=s)g+=`<line x1="${l}" x2="${W-r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${l-8}" y="${y(v)+4}" text-anchor="end">${yl(v)}</text>`;
  const span=t1-t0,every=span>30&&!fmt?12:Math.max(1,Math.ceil(span/Math.max(1,Math.floor(W/86))));
  for(let t=t1;t>=t0;t--)if(span>30&&!fmt?mo(t)===1:(t1-t)%every===0){const X=x(t);if(X>22&&X<W-(span>30&&!fmt?18:0))g+=`<text x="${Math.min(X,W-34)}" y="${H-6}" text-anchor="middle">${fmt?fmt(t):span>30?yr(t):lab(t)}</text>`}
  let px=-99,lv=0;marks.forEach((m,i)=>{const X=x(m.t);lv=X-px<20?lv+1:0;if(!lv)px=X;const cy=top+lv*20;g+=`<line x1="${X}" x2="${X}" y1="${top}" y2="${H-b}" stroke="var(--s2)" stroke-width="1.5"/><circle cx="${X}" cy="${cy}" r="9" fill="var(--s2)"/><text x="${X}" y="${cy+4.5}" text-anchor="middle" style="fill:#fff;font-weight:600">${i+1}</text>`});
  if(dots){const p=series[0].pts,c=series[0].c,X=p.map(o=>x(o.t).toFixed(1)),Y=p.map(o=>y(o.v).toFixed(1)),b0=y(Math.max(lo,0));let so='',da='';for(let i=1;i<p.length;i++){const e=`M${X[i-1]} ${Y[i-1]}L${X[i]} ${Y[i]}`;p[i].t-p[i-1].t>1?da+=e:so+=e}g+=`<path d="M${X.map((a,i)=>a+' '+Y[i]).join('L')}L${X.at(-1)} ${b0}L${X[0]} ${b0}Z" fill="${c}" opacity=".16"/><path d="${so}" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round"/>${da?`<path d="${da}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>`:''}`;const R0=p.length>45?2.5:4,vs=p.map(o=>o.v),iH=vs.indexOf(Math.max(...vs)),iL=vs.indexOf(Math.min(...vs)),iS=p.findIndex(o=>o.t===sel);if(iS>=0)g+=`<line x1="${X[iS]}" x2="${X[iS]}" y1="${top-8}" y2="${H-b}" stroke="#fff" stroke-opacity=".45"/>`;p.forEach((o,i)=>{const s=i===iS;g+=`<circle cx="${X[i]}" cy="${Y[i]}" r="${s?7:R0}" fill="${hollow?.(o.t)&&!s?'var(--deep)':s?'#fff':c}" stroke="${c}" stroke-width="${s?4:2}"/>`});const tag=(i,k)=>{const a=+X[i];g+=`<text class="v" x="${a}" y="${+Y[i]+(k==='最低'?22:-13)}" text-anchor="${a<70?'start':a>W-70?'end':'middle'}">${k} ${wan(p[i].v)}</text>`};if(p.length>2){tag(iH,'最高');if(iL!==iH)tag(iL,'最低')}}
- else for(const q of series){const d='M'+q.pts.map(p=>x(p.t).toFixed(1)+' '+y(p.v).toFixed(1)).join('L');if(q.area)g+=`<path d="${d}L${x(q.pts.at(-1).t)} ${y(Math.max(lo,0))}L${x(q.pts[0].t)} ${y(Math.max(lo,0))}Z" fill="${q.c}" opacity=".16"/>`;g+=`<path d="${d}" fill="none" stroke="${q.c}" stroke-width="${bleed?3:2}" stroke-linejoin="round" stroke-linecap="round"/>`}
- const m=series[0],z=m.pts.at(-1);if(end&&!bleed)g+=`<circle cx="${x(z.t)}" cy="${y(z.v)}" r="5" fill="${m.c}" stroke="var(--card)" stroke-width="2"/><text class="v" x="${W-r}" y="${Math.max(14,y(z.v)-12)}" text-anchor="end">${wan(z.v)}</text>`;
+ else for(const q of series){const d='M'+q.pts.map(p=>x(p.t).toFixed(1)+' '+y(p.v).toFixed(1)).join('L');if(q.area)g+=`<path d="${d}L${x(q.pts.at(-1).t)} ${y(Math.max(lo,0))}L${x(q.pts[0].t)} ${y(Math.max(lo,0))}Z" fill="${q.c}" opacity=".16"/>`;g+=`<path d="${d}" fill="none" stroke="${q.c}" stroke-width="${bleed?3:2}"${q.dash?' stroke-dasharray="5 5"':''} stroke-linejoin="round" stroke-linecap="round"/>`}
+ const m=series[0],z=m.pts.at(-1);if(end&&!bleed)g+=`<circle cx="${x(z.t)}" cy="${y(z.v)}" r="5" fill="${m.c}" stroke="var(--card)" stroke-width="2"/><text class="v" x="${W-r}" y="${Math.max(14,y(z.v)-12)}" text-anchor="end">${vl(z.v)}</text>`;
  return g+m.pts.map((p,i,a)=>{const L=i?(x(a[i-1].t)+x(p.t))/2:0,R=i<a.length-1?(x(p.t)+x(a[i+1].t))/2:W;return hot(Math.max(0,L),R-L,H,tip(p.t),pick&&pick+':'+p.t)}).join('')})}
 const col=(x,y0,y1,w,c,rd)=>{const h=y0-y1;if(h<.5)return'';const q=rd?Math.min(4,h,w/2):0;return`<path d="M${x} ${y0}V${y1+q}Q${x} ${y1} ${x+q} ${y1}H${x+w-q}Q${x+w} ${y1} ${x+w} ${y1+q}V${y0}Z" fill="${c}"/>`};
 // 長條：items=[{l,g:[[{v,c}...],...],tip,top}]；g 內每組是一根堆疊長條
