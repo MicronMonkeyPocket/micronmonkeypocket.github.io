@@ -27,7 +27,7 @@ const lastOf=(k,max=thisM)=>{const a=allM().filter(t=>t<=max);if(max>=thisM&&!a.
 const loans=()=>list('loans');
 function loanWalk(l,until){const s=ix(l.start)??0,g=num(l.grace)||0,n=num(l.months),r=(num(l.rate)||0)/1200,known=num(l.bal)!=null&&ix(l.balYm)!=null,t0=known?ix(l.balYm):s-1;let b=known?l.bal:num(l.amount),pay=0;const an=(p,k)=>!p||k<=0?0:r?p*r/(1-(1+r)**-k):p/k;let fixedPay=null;
  if(b==null){const last=n?s+n-1:Infinity;pay=until>=s&&until<=last?(until<s+g?num(l.gracePay)??num(l.pay)??0:num(l.pay)??0):0;return{bal:null,pay}}
- if(until<=t0){const k=until-s;return{bal:until<s?0:null,pay:until>=s?(k<g?num(l.gracePay)??num(l.pay)??0:num(l.pay)??0):0}}
+ if(until<=t0){const k=until-s;return{bal:until<s?0:known&&until===t0?l.bal:null,pay:until>=s?(k<g?num(l.gracePay)??num(l.pay)??0:num(l.pay)??0):0}}
  for(let t=t0+1;t<=until;t++){if(t<s){pay=0;continue}if(b<=0){pay=0;b=0;continue}const k=t-s,it=b*r;if(k<g)pay=num(l.gracePay)??it;else{if(num(l.pay)!=null)pay=l.pay;else{fixedPay??=n?an(b,n-k):0;pay=fixedPay}}pay=Math.min(pay,b+it);b=b+it-pay;if(b<.5)b=0}
  return{bal:until>=s-1?b:0,pay}}
 const loanBal=(l,t)=>loanWalk(l,t).bal,loanPayOf=(l,t)=>loanWalk(l,t).pay;
@@ -143,7 +143,7 @@ function yearNeed(y,p=plan()){const v={loan:0,big:0,mort:0,tax:hasPay()&&y*12+4>
 const accts=()=>S.settings.accts?.items||[];
 const acctLast=(id,t)=>{for(let z=t;z>t-36;z--){const v=num(M(z).accts?.[id]);if(v!=null)return{v,t:z}}return null};
 // 對帳：上月存款＋薪資－支出，應該等於這個月的存款
-function recon(t){const a=M(t-1),b=M(t);if(num(a.cash)==null||num(b.cash)==null||num(b.pay)==null||cardSum(b)==null)return null;const f=flow(t),sell=sum(sells().filter(x=>x.market==='TW'&&ix(x.d)===t),x=>x.proceeds),exp=a.cash+f.pay-f.out-f.inv+sell,diff=b.cash-exp;return{t,a:a.cash,b:b.cash,pay:f.pay,out:f.out,inv:f.inv,sell,exp,diff,bad:!b.recOk&&Math.abs(diff)>Math.max(20000,f.pay*.2)}}
+function recon(t){const a=M(t-1),b=M(t);if(num(a.cash)==null||num(b.cash)==null||num(b.pay)==null||cardSum(b)==null)return null;const f=flow(t),sell=sum(sells().filter(x=>x.market==='TW'&&ix(x.d)===t),x=>x.proceeds),exp=a.cash+f.pay-f.out-f.inv+sell,diff=b.cash-exp;return{t,a:a.cash,b:b.cash,pay:f.pay,out:f.out,inv:f.inv,sell,exp,diff,bad:!b.recOk&&(a.cash!==b.cash||t>=thisM-1)&&Math.abs(diff)>Math.max(20000,f.pay*.2)}}
 const reconBad=()=>{for(let t=thisM;t>=thisM-3;t--){const r=recon(t);if(r)return r.bad?r:null}return null};
 // ---- 賣出和已實現損益（台幣）
 const sells=()=>list('sells').map(x=>{const fx=x.market==='US'?num(x.fx)??fxOn(dms(x.d)):1,net=x.shares*x.price-(num(x.fee)||0);return{...x,fx,proceeds:net*fx,gain:num(x.cost)!=null?(net-x.shares*x.cost)*fx:null}}).sort((a,b)=>a.d<b.d?1:-1);
@@ -172,7 +172,7 @@ const goalMore=(s,p,amt,t)=>{const x=s.find(x=>x.t===t),n=t-thisM,r=p.ret/1200;i
 // ---- 財務健檢：門檻是常見的參考值
 function health(){const w=worthLast();if(!w)return[];const o=[],add=(k,lv,v,s,go)=>o.push({k,lv,v,s,go}),lp=hasPay()?1:null,lc=lastOf('card'),mth=sum(fixedNow().filter(f=>f.kind!=='invest'),f=>perYear(f)/12)+loanPay(thisM)+(lc!=null?avgCard(lc,12)||0:0)+miscAvg();
  let inc=0;if(lp!=null)for(let i=0;i<12;i++)inc+=payAt(thisM-i,'pay',plan().raise);
- if(mth&&w.cash==null)add('緊急預備金',1,'沒有存款紀錄','填銀行存款後，會算出能撐幾個月','assets/dist');else if(mth){const c=w.cash/mth;add('緊急預備金',c>=6?0:c>=3?1:2,c.toFixed(1)+' 個月','現金能撐幾個月的支出，至少 6 個月比較安心','assets/dist')}
+ if(mth&&w.cash==null)add('緊急預備金',1,'沒有存款紀錄','填銀行存款後，會算出能撐幾個月','assets/cash');else if(mth){const c=w.cash/mth;add('緊急預備金',c>=6?0:c>=3?1:2,c.toFixed(1)+' 個月','現金能撐幾個月的支出，至少 6 個月比較安心','assets/cash')}
  const bill=sum(list('big').filter(b=>!b.paid&&ix(b.ym)<=thisM+12),b=>b.amount)+(lp!=null?taxBill(taxYear(),plan()):0);if(bill)add('一年內大額付款',(w.cash||0)>=bill?0:w.liq>=bill*2?1:2,wan(bill),(w.cash||0)>=bill?'現金夠付':`現金還差 ${wan(bill-(w.cash||0))}，要先規劃賣股`,'plan');
  const L=live();if(L&&w.liq){const g={};for(const x of L.a)if(x.v&&x.h.market!=='USD'){const k=x.h.tracks||x.h.symbol;g[k]=(g[k]||0)+x.v}const t=Object.entries(g).sort((a,b)=>b[1]-a[1])[0];if(t){const p=t[1]/w.liq*100;add('單一股票比重',p<25?0:p<50?1:2,Math.round(p)+'%',t[0]===company()?`${t[0]} 相關。薪水也來自公司，風險會疊在一起`:`${t[0]} 相關，它跌的時候影響最大`,'assets/hold')}}
  if(inc){const p=loanPay(thisM)*12/inc*100;if(p)add('還款占收入',p<30?0:p<40?1:2,Math.round(p)+'%','一年還款 ÷ 實發薪資，30% 以下比較輕鬆','assets/loan')}

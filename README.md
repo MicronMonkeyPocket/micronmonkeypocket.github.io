@@ -6,6 +6,7 @@
 - `app.js`：分頁、表單、動畫
 - `model.js`：所有計算（淨資產、貸款、ESPP、RSU、所得稅、試算、健檢）
 - `charts.js`：圖表
+- `setup.js`：新手引導的 6 題 AI 指示，以及讀取、核對 AI 產生的 JSON
 - `db.js`、`config.js`：連線。`config.js` 裡的金鑰是公開金鑰，資料由資料庫的 RLS 規則保護
 - `lock.js`：開啟時上鎖（密碼、Face ID），設定只存在裝置上
 - `banks.js`：發卡機構名單
