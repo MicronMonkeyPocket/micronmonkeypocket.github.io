@@ -7,6 +7,11 @@
 - `model.js`：所有計算（淨資產、貸款、ESPP、RSU、所得稅、試算、健檢）
 - `charts.js`：圖表
 - `db.js`、`config.js`：連線。`config.js` 裡的金鑰是公開金鑰，資料由資料庫的 RLS 規則保護
-- `media/recap.mp4`：年度回顧背景，用 Blender 算圖
+- `lock.js`：開啟時上鎖（密碼、Face ID），設定只存在裝置上
+- `banks.js`：發卡機構名單
+- `sw.js`：離線快取和通知
+- `media/tree-*.mp4`：年度回顧四種結局，用 Blender 算圖
+
+每日報價、歷史股價、股利、機構目標價、通知和每月備份由 Supabase 的排程處理。
 
 不要把任何人的帳務資料放進這個資料夾。
