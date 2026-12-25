@@ -149,7 +149,9 @@ const reconBad=()=>{for(let t=thisM;t>=thisM-3;t--){const r=recon(t);if(r)return
 const sells=()=>list('sells').map(x=>{const fx=x.market==='US'?num(x.fx)??fxOn(dms(x.d)):1,net=x.shares*x.price-(num(x.fee)||0);return{...x,fx,proceeds:net*fx,gain:num(x.cost)!=null?(net-x.shares*x.cost)*fx:null}}).sort((a,b)=>a.d<b.d?1:-1);
 // 台股手續費 0.1425%（最低 20 元）；證交稅股票 0.3%、ETF 0.1%
 const sellFee=(market,symbol,shares,price)=>{if(market!=='TW')return 0;const v=shares*price;return v>0?Math.max(20,Math.round(v*.001425))+Math.round(v*(/^00/.test(symbol)?.001:.003)):0};
-const overseasGuess=y=>Math.max(0,sum(sells().filter(x=>x.market==='US'&&x.d.startsWith(y+'-')),x=>x.gain||0)+divGuess(y,'US'));
+// 海外所得：賣美股的淨獲利＋美股股利。沒有成本的，用賣出金額的 20% 當獲利；虧損只能抵同一年賣股的獲利
+const overseasOf=y=>{const l=sells().filter(x=>x.market==='US'&&x.d.startsWith(y+'-')),a=l.filter(x=>x.gain!=null),b=l.filter(x=>x.gain==null),real=sum(a,x=>x.gain),est=sum(b,x=>x.proceeds*.2);return{n:l.length,real,est,miss:b.length,gain:Math.max(0,real+est),div:divGuess(y,'US')}};
+const overseasGuess=y=>{const o=overseasOf(y);return o.gain+o.div};
 // ---- 股利：用現在的股數 × 每次除息的金額
 function divList(from,to){const o=[];for(const h of heldAll()){for(const[d,a]of HIST.divs[h.market+':'+h.symbol]||[])if(d>=from&&d<=to)o.push({h,d,a,v:h.shares*a*(h.market==='US'?fxOn(d):1)})}return o.sort((a,b)=>b.d-a.d)}
 const dYear=y=>[Date.UTC(y,0,1)/864e5,Date.UTC(y,11,31)/864e5];
