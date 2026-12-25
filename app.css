@@ -160,3 +160,4 @@ dialog .kp dt.m{color:var(--mute)}
 @media(max-width:759px){.m1{order:1}.m2,.m1~.card:not(.wide){order:2}}
 @media(min-width:900px){.kp dd{font-size:30px}.card .kp dd,dialog .kp dd{font-size:22px}.hero .kp{max-width:820px}.hero .plot{width:calc(100% - 64px);max-width:1176px;margin-inline:auto}.grid>.card:only-child{grid-column:1/-1}.wide>.rows:not(.hl2),.card:only-child>.rows{display:grid;grid-template-columns:1fr 1fr;column-gap:40px}.wide>.rows:not(.hl2)>li:nth-child(2),.card:only-child>.rows>li:nth-child(2){border-top:0}}
 dialog .kp dd small{display:block}.grid{align-items:start}.grid>.wide>.hintb{margin-top:0}
+.plot .gp{fill:var(--act);font-weight:600}

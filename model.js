@@ -83,7 +83,7 @@ function PRE(){const o=outlook();if(!o.length)return[{k:'low',l:'保守',price:b
 const isPre=(v,p)=>v.price===p.price&&v.ret===p.ret&&v.raise===p.raise;
 const plan=()=>{const a=lastOf('card');return{...PLAN0(),card:Math.round((avgCard(a??thisM,12)||0)/1000)*1000,...(S.settings.app?.plan||{})}};
 // 某月薪資：有紀錄用紀錄，沒有就用最近一次同月份的數字乘上加薪
-function payAt(t,k,raise){const v=get(t,k);if(v!=null)return v;if(lastOf('pay')==null){const e=esppSet();return k==='pay'?Math.round(baseAt(yr(t))*(.93-(e.on?e.pct/100:0))):0}for(let r=t-12;r>t-12*45;r-=12){const x=get(r,k);if(x!=null){const b=S.years[yr(t)]?.base,b0=S.years[yr(r)]?.base;return x*(b&&b0?b/b0:(1+raise/100)**(yr(t)-yr(r)))}}return 0}
+function payAt(t,k,raise){const v=get(t,k);if(v!=null)return v;if(lastOf('pay')==null){const e=esppSet();return k==='pay'?Math.round(baseM(t)*(.93-(e.on?e.pct/100:0))):0}for(let r=t-12;r>t-12*45;r-=12){const x=get(r,k);if(x!=null){const b=S.years[yr(t)]?.base&&baseM(t),b0=S.years[yr(r)]?.base&&baseM(r);return x*(b&&b0?b/b0:(1+raise/100)**(yr(t)-yr(r)))}}return 0}
 // ---- RSU：每筆授予各自有歸屬日；年度資料的股數多出來的部分，平均分到各月
 const vests=()=>list('grants').flatMap(g=>(g.vests||[]).filter(v=>v.d&&num(v.shares)).map(v=>({g,...v,t:ix(v.d)}))).sort((a,b)=>a.d<b.d?-1:1);
 const grantY=y=>sum(vests().filter(v=>yr(v.t)===y),v=>v.shares),shareY=y=>Math.max(grantY(y),num(S.years[y]?.shares)||0);
@@ -99,8 +99,12 @@ function outlook(){const c=quoteNow();if(!c)return[];const a=targets().map(x=>x.
 // ---- ESPP：每期 6 個月，期初和期末取低價再打折；扣款金額有紀錄就用紀錄
 const esppSet=()=>({on:true,pct:15,disc:15,start:2,...(S.settings.espp||{})});
 const mark=(s,t)=>MARK.map[s+':'+key(t)];
+// 調薪紀錄。years[y].base 是那年最後的月薪；一年調好幾次時，每次記在 ups：{k:'y' 年度|'s' 特殊, m:幾月開始（空白＝整年）, base}
+const upsOf=y=>{const d=S.years[y]||{},u=(d.ups||[]).filter(x=>num(x.base));return u.length?[...u].sort((a,b)=>(a.m||0)-(b.m||0)):num(d.base)?[{k:'y',m:null,base:d.base}]:[]};
+const raises=()=>{let p=null;return Object.keys(S.years).map(Number).sort((a,b)=>a-b).flatMap(y=>upsOf(y).map((u,i)=>({y,i,...u}))).map(u=>{const o={...u,prev:p,p:p?u.base/p-1:null};p=u.base;return o})};
+const baseM=t=>{const y=yr(t),u=upsOf(y);if(!u.length||u.length===1&&!u[0].m)return baseAt(y);const x=u.filter(z=>(z.m||0)<=mo(t)).at(-1);return x?x.base:baseAt(y-1)||u[0].base};
 function baseAt(y){for(let z=y;z>y-8;z--)if(num(S.years[z]?.base))return S.years[z].base*(1+(z<y?plan().raise/100:0))**(y-z);return 0}
-function esppPay(t){const v=get(t,'espp');if(v!=null)return{v,est:false};return{v:Math.round(baseAt(yr(t))*esppSet().pct/100),est:true}}
+function esppPay(t){const v=get(t,'espp');if(v!=null)return{v,est:false};return{v:Math.round(baseM(t)*esppSet().pct/100),est:true}}
 function esppList(target,ahead=3){const e=esppSet(),sy=company();if(!e.on||!sy)return[];const f=allM().find(t=>num(M(t).espp)>0)??thisM-6,s0=e.start-1,out=[];let t=f;while((t%12-s0+12)%6)t--;
  for(;t<=(now.getFullYear()+ahead)*12+11;t+=6){const z=t+5,done=z<thisM,ms=[0,1,2,3,4,5].map(i=>esppPay(t+i)),a=e.actual?.[key(t)]||{},pay=num(a.pay)??sum(ms,x=>x.v),px=u=>pathAt(u,target??quoteNow()??0),first=t<=thisM?mark(sy,t)?.first:px(t),last=done?mark(sy,z)?.last:px(z);if(!first||!last||!pay)continue;
   const fx=(done?mark('USDTWD',z)?.last:null)??fxNow(),price=num(a.price)??Math.min(first,last)*(1-e.disc/100),mk=num(a.last)??last,sh=num(a.shares)??Math.floor(pay/fx/price);out.push({t,z,done,pay,first,last:mk,fx,price,sh,gain:sh*(mk-price)*fx,est:!done||(a.pay==null&&ms.some(x=>x.est)),fixed:a.shares!=null})}
@@ -123,8 +127,8 @@ const TAX={2025:{ex:97000,std:131000,sal:218000,b:[[590000,.05,0],[1330000,.12,4
 const taxRule=y=>TAX[y]||TAX[y<2025?2025:2026];
 const bracket=(n,r)=>r.b.find(x=>n<=x[0]),taxOn=(n,r)=>{const b=bracket(n,r);return Math.max(0,Math.round(n*b[1]-b[2]))};
 function taxGuess(y,p){let sum12=0,real=0;for(let i=0;i<12;i++){const t=y*12+i;if(get(t,'pay')!=null)real++;sum12+=payAt(t,'pay',p.raise)}
- let q=[];for(let z=y;z>y-4&&!q.length;z--){const b=S.years[z]?.base;if(b)for(let i=0;i<12;i++){const v=get(z*12+i,'pay');if(v!=null&&v<b*1.05)q.push(v/b)}}q.sort((a,b)=>a-b);const ratio=q.length?Math.min(1,Math.max(.6,q[q.length>>1])):1,d=S.years[y]||{};
- if(lastOf('pay')==null){sum12=baseAt(y)*12+(num(d.ipp)||0)}return{salary:Math.round(sum12/ratio/1e3)*1e3,ratio,real,rsu:Math.round(rsuInc(y,p.price).total/1e3)*1e3,other:Math.round(esppGain(y,p.price)/1e3)*1e3,dividend:Math.round(divGuess(y,'TW')),overseas:Math.round(overseasGuess(y))}}
+ let q=[];for(let z=y;z>y-4&&!q.length;z--){if(S.years[z]?.base)for(let i=0;i<12;i++){const b=baseM(z*12+i),v=get(z*12+i,'pay');if(v!=null&&v<b*1.05)q.push(v/b)}}q.sort((a,b)=>a-b);const ratio=q.length?Math.min(1,Math.max(.6,q[q.length>>1])):1,d=S.years[y]||{};
+ if(lastOf('pay')==null){sum12=sum(Array.from({length:12},(_,i)=>baseM(y*12+i)),x=>x)+(num(d.ipp)||0)}return{salary:Math.round(sum12/ratio/1e3)*1e3,ratio,real,rsu:Math.round(rsuInc(y,p.price).total/1e3)*1e3,other:Math.round(esppGain(y,p.price)/1e3)*1e3,dividend:Math.round(divGuess(y,'TW')),overseas:Math.round(overseasGuess(y))}}
 function taxCalc(y,i){const r=taxRule(y),n=k=>num(i[k])||0,mar=i.married?1:0,sal=n('salary'),sp=mar?n('spouse'):0,div=n('dividend'),int=n('interest'),
  inc=sal+sp+n('rsu')+n('other')+int,ex=r.ex*(1+mar+n('dep'))+r.ex*1.5*n('elder'),ded=Math.max(r.std*(1+mar),n('itemized')),sd=Math.min(sal,r.sal)+Math.min(sp,r.sal),idd=Math.min(int,270000);
  const run=(sep)=>{let net=Math.max(0,inc+(sep?0:div)-ex-ded-sd-idd),rent=Math.min(n('rent'),180000);if(rent&&!sep&&bracket(Math.max(0,net-rent),r)[1]<.2)net=Math.max(0,net-rent);else rent=0;const t=taxOn(net,r),cr=sep?0:Math.min(80000,Math.round(div*.085)),reg=t+(sep?Math.round(div*.28):0)-cr,bi=net+(n('overseas')>=1e6?n('overseas'):0)+(sep?div:0),bt=Math.max(0,Math.round((bi-7.5e6)*.2)),amt=Math.max(0,bt-Math.max(0,reg));return{sep,net,rent,t,cr,rate:bracket(net,r)[1],reg,amt,tax:reg+amt}};
