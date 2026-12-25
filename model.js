@@ -51,6 +51,11 @@ function pxOn(k,day){const a=HIST.map[k],q=QUOTE.map[k];if(q&&day>=Date.parse(q.
 const fxOn=day=>pxOn('FX:USDTWD',day)??fxNow();
 // 一檔在某天的市值和盈虧（台幣）
 function holdOn(h,day){if(h.market==='USD')return{v:h.shares*fxOn(day),g:null};const p=pxOn(h.market+':'+h.symbol,day);if(p==null)return null;const f=h.market==='US'?fxOn(day):1;return{v:h.shares*p*f,g:num(h.cost)!=null?h.shares*(p-h.cost)*f:null}}
+// 持股分類：公司股票、台股、美股（公司股票以外）
+const isCo=x=>x.market==='US'&&x.symbol===company(),HG={all:()=>true,co:isCo,TW:x=>x.market==='TW',US:x=>x.market!=='TW'&&!isCo(x)};
+// 手上的公司股票拆成 RSU 和 ESPP：假設先拿到的先賣，成本是拿到那天的股價
+function coLots(){const c=company(),h=list('holdings').find(x=>isCo(x)&&num(x.shares));if(!h)return null;const td=isoToday(),ss=sells().filter(isCo),k='US:'+c,rl=vests().filter(v=>v.d<=td).map(v=>({d:v.d,shares:v.shares,px:num(v.price)??pxOn(k,dms(v.d))})),el=esppList().filter(p=>p.done).map(p=>({d:esppDay(p.z).replaceAll('/','-'),shares:p.sh,px:p.last})),n=l=>sum(l,x=>x.shares),r=SETUP.fifo(rl,ss.filter(x=>x.lot==='RSU')).left,e=SETUP.fifo(el,ss.filter(x=>x.lot==='ESPP')).left,q=quoteNow(),fx=fxNow(),has=rl.length>0,rn=has?Math.min(h.shares,n(r)):0,en=Math.max(0,h.shares-rn),avg=l=>{const y=l.filter(x=>x.px!=null);return y.length?sum(y,x=>x.shares*x.px)/n(y):null},mk=(shares,cost)=>({shares,cost,v:q!=null?shares*q*fx:null,c:cost!=null?shares*cost*fx:null});
+ return{h,has,q,rsu:mk(rn,avg(r)),espp:mk(en<.5?0:en,avg(e)),lots:r,got:n(rl),gotE:n(el),off:has?n(r)-h.shares:0,sold:l=>ss.filter(x=>x.lot===l)}}
 const heldAll=()=>list('holdings').filter(h=>num(h.shares)),histOk=()=>{const h=heldAll().filter(x=>x.market!=='USD');return h.length>0&&h.every(x=>HIST.map[x.market+':'+x.symbol]||!QUOTE.map[x.market+':'+x.symbol])};
 // 趨勢圖的日期：近三個月和一年用每日，更久用每週
 function trend(hs,days){const z=today0(),s=new Set([z]);for(const h of hs)for(const[d]of HIST.map[h.market+':'+h.symbol]||[])if(d>=z-days)s.add(d);return[...s].sort((a,b)=>a-b).map(t=>{let v=0,g=0;for(const h of hs){const x=holdOn(h,t);if(x){v+=x.v;g+=x.g||0}}return{t,v,g}})}
@@ -172,11 +177,13 @@ const goal=()=>S.settings.goal?.amount?S.settings.goal:null;
 function goalAt(p,amt){const s=simulate(p,30).filter(x=>x.t>=thisM),i=s.findIndex(x=>x.liq>=amt);return{s,t:i<0?null:s[i].t}}
 const goalMore=(s,p,amt,t)=>{const x=s.find(x=>x.t===t),n=t-thisM,r=p.ret/1200;if(!x||n<=0)return null;const g=amt-x.liq;return g<=0?0:r?g*r/((1+r)**n-1):g/n};
 // ---- 財務健檢：門檻是常見的參考值
+// 分散型 ETF 不算「單一股票」；槓桿、反向的除外
+const US_ETF=new Set('SPY VOO IVV VTI VT VEA VWO VXUS QQQ QQQM DIA IWM SCHD SCHB SCHX VYM VUG VTV BND AGG TLT VIG SPLG ITOT ACWI'.split(' ')),isFund=h=>!h.tracks&&(h.market==='TW'?/^00\d+[A-KM-QS-Z]?$/.test(h.symbol):US_ETF.has(h.symbol));
 function health(){const w=worthLast();if(!w)return[];const o=[],add=(k,lv,v,s,go)=>o.push({k,lv,v,s,go}),lp=hasPay()?1:null,lc=lastOf('card'),mth=sum(fixedNow().filter(f=>f.kind!=='invest'),f=>perYear(f)/12)+loanPay(thisM)+(lc!=null?avgCard(lc,12)||0:0)+miscAvg();
  let inc=0;if(lp!=null)for(let i=0;i<12;i++)inc+=payAt(thisM-i,'pay',plan().raise);
  if(mth&&w.cash==null)add('緊急預備金',1,'沒有存款紀錄','填銀行存款後，會算出能撐幾個月','assets/cash');else if(mth){const c=w.cash/mth;add('緊急預備金',c>=6?0:c>=3?1:2,c.toFixed(1)+' 個月','現金能撐幾個月的支出，至少 6 個月比較安心','assets/cash')}
  const bill=sum(list('big').filter(b=>!b.paid&&ix(b.ym)<=thisM+12),b=>b.amount)+(lp!=null?taxBill(taxYear(),plan()):0);if(bill)add('一年內大額付款',(w.cash||0)>=bill?0:w.liq>=bill*2?1:2,wan(bill),(w.cash||0)>=bill?'現金夠付':`現金還差 ${wan(bill-(w.cash||0))}，要先規劃賣股`,'plan');
- const L=live();if(L&&w.liq){const g={};for(const x of L.a)if(x.v&&x.h.market!=='USD'){const k=x.h.tracks||x.h.symbol;g[k]=(g[k]||0)+x.v}const t=Object.entries(g).sort((a,b)=>b[1]-a[1])[0];if(t){const p=t[1]/w.liq*100;add('單一股票比重',p<25?0:p<50?1:2,Math.round(p)+'%',t[0]===company()?`${t[0]} 相關。薪水也來自公司，風險會疊在一起`:`${t[0]} 相關，它跌的時候影響最大`,'assets/hold')}}
+ const L=live();if(L&&w.liq){const g={};for(const x of L.a)if(x.v&&x.h.market!=='USD'&&!isFund(x.h)){const k=x.h.tracks||x.h.symbol;g[k]=(g[k]||0)+x.v}const t=Object.entries(g).sort((a,b)=>b[1]-a[1])[0];if(t){const p=t[1]/w.liq*100;add('單一股票比重',p<25?0:p<50?1:2,Math.round(p)+'%',t[0]===company()?`${t[0]} 相關。薪水也來自公司，風險會疊在一起`:`${t[0]} 相關，它跌的時候影響最大`,'assets/hold')}}
  if(inc){const p=loanPay(thisM)*12/inc*100;if(p)add('還款占收入',p<30?0:p<40?1:2,Math.round(p)+'%','一年還款 ÷ 實發薪資，30% 以下比較輕鬆','assets/loan')}
  if(inc){const s=(inc-mth*12)/inc*100;add('儲蓄率',s>=20?0:s>=5?1:2,Math.round(s)+'%','薪資扣掉支出後剩下的比例，不含 RSU','flow/sum')}
  const ins=sum(fixedNow().filter(f=>f.cat==='ins'),perYear);if(inc)add('保費占收入',!ins?1:ins/inc<=.1?0:1,ins?(ins/inc*100).toFixed(1)+'%':'沒有紀錄',ins?'常見參考是收入的 10% 上下，保障內容也要一起看':'把保單記下來，才知道保障夠不夠','flow/fixed');
