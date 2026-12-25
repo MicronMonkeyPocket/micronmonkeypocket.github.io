@@ -39,6 +39,8 @@ function loanWalk(l,until){const s=ix(l.start)??0,g=num(l.grace)||0,n=num(l.mont
  for(let t=t0+1;t<=until;t++){if(t<s){pay=0;continue}if(b<=0){pay=0;b=0;continue}const k=t-s,it=b*r;if(k<g)pay=num(l.gracePay)??it;else{if(num(l.pay)!=null)pay=l.pay;else{fixedPay??=n?an(b,n-k):0;pay=fixedPay}}pay=Math.min(pay,b+it);b=b+it-pay;if(b<.5)b=0}
  return{bal:until>=s-1?b:0,pay}}
 const loanBal=(l,t)=>loanWalk(l,t).bal,loanPayOf=(l,t)=>loanWalk(l,t).pay;
+// 還有欠款卻算不出每月還多少
+const loanNoPay=l=>num(l.pay)==null&&!num(l.months)&&(loanBal(l,thisM)||0)>0;
 const loanAt=t=>{const a=loans().filter(l=>t>=(ix(l.start)??0)).map(l=>loanBal(l,t)).filter(x=>x!=null);return a.length?a.reduce((x,y)=>x+y,0):null};
 const loanPay=t=>loans().reduce((s,l)=>s+(loanPayOf(l,t)||0),0);
 const loanEndOf=l=>{const s=Math.max(thisM,ix(l.start)??0);if(num(l.bal)==null&&num(l.amount)==null)return num(l.months)?ix(l.start)+l.months-1:null;for(let t=s;t<s+480;t++)if(loanBal(l,t)===0)return t;return null};
@@ -50,6 +52,8 @@ const near=(k,t)=>{const a=lastOf(k,t);return a!=null&&t-a<=6?get(a,k):null};
 function flow(t){const pay=get(t,'pay'),espp=get(t,'espp'),card=get(t,'card'),misc=get(t,'misc'),fx=fixedAt(t),live=sum(fx.filter(f=>f.kind!=='invest'),f=>f.amount),inv=sum(fx.filter(f=>f.kind==='invest'),f=>f.amount),loan=loanPay(t),big=sum(bigAt(t),b=>b.amount);
  const ok=pay!=null&&card!=null,inc=(pay||0)+(espp||0),out=(card||0)+(misc||0)+live+loan+big;return{t,pay,espp,card,misc,live,inv,loan,big,inc,out,ok,net:inc-out-inv}}
 function worth(t){const tw=near('tw',t),us=near('us',t),cash=cashPlus(near('cash',t),t),loan=loanAt(t);if(tw==null&&cash==null)return null;return{t,tw,us,cash,loan,liq:(tw||0)+(us||0)+(cash||0),prop:propAt(t),net:(tw||0)+(us||0)+(cash||0)+propAt(t)-(loan||0)}}
+// 有房貸卻沒記房子，淨資產會低很多
+const needHouse=()=>loans().some(l=>l.type==='house'&&(loanBal(l,thisM)||0)>0)&&!list('props').some(p=>(p.type==='house'||p.type==='presale')&&(propVal(p)||0)>0);
 const housePaid=p=>sum(list('big').filter(b=>b.prop===p.id&&b.paid),b=>b.amount),propVal=p=>num(p.value)??(p.type==='presale'?housePaid(p):null),propSum=()=>sum(list('props'),propVal);
 // 某個月的不動產：預售屋用到那時已付的錢，其他用現值，還沒取得的不算
 const propAt=t=>sum(list('props'),p=>{const v=num(p.value);if(v!=null)return t<thisM&&p.type!=='presale'&&ix(p.ym)!=null&&t<ix(p.ym)?0:v;return p.type==='presale'?sum(list('big').filter(b=>b.prop===p.id&&b.paid&&(t>=thisM||ix(b.ym)<=t)),b=>b.amount):0});
@@ -73,7 +77,7 @@ function backSeries(n=60){if(!histOk())return[];const hs=heldAll(),w=worthLast()
  const first=Math.min(...hs.flatMap(h=>HIST.map[h.market+':'+h.symbol]?.[0]?.[0]??[]));for(let t=thisM-n;t<thisM;t++){const day=Math.floor(Date.UTC(yr(t),mo(t),0)/864e5);if(day<first)continue;let tw=0,us=0;for(const h of hs){const x=holdOn(h,day);if(x)h.market==='TW'?tw+=x.v:us+=x.v}const cash=cashPlus(cashAt(t),t),loan=loanAt(t);const prop=propAt(t);out.push({t,tw,us,cash,loan,prop,liq:tw+us+(cash||0),net:tw+us+(cash||0)+prop-(loan||0)})}
  if(w)out.push({...w,tw:w.tw??0,us:w.us??0});return out}
 const WK=[['tw','台股'],['us','美股'],['cash','現金']];
-const drivers=(a,b)=>({d:[...WK.filter(([k])=>a[k]!=null&&b[k]!=null).map(([k,n])=>({n,v:b[k]-a[k]})),...((b.prop||0)!==(a.prop||0)?[{n:'不動產',v:(b.prop||0)-(a.prop||0)}]:[]),...(a.loan!=null&&b.loan!=null?[{n:'貸款',v:a.loan-b.loan}]:[])],nw:WK.filter(([k])=>a[k]==null&&b[k]!=null).map(([k,n])=>({n,v:b[k]}))});
+const drivers=(a,b)=>({d:[...WK.filter(([k])=>a[k]!=null&&b[k]!=null).map(([k,n])=>({n,v:b[k]-a[k]})),...((b.prop||0)!==(a.prop||0)?[{n:'不動產',v:(b.prop||0)-(a.prop||0)}]:[]),...(a.loan!=null&&b.loan!=null?[{n:'貸款',v:a.loan-b.loan}]:[])],nw:[...WK.filter(([k])=>a[k]==null&&b[k]!=null).map(([k,n])=>({n,v:b[k]})),...(a.loan==null&&b.loan?[{n:'貸款',v:-b.loan}]:[])]});
 const NEED=[['pay','薪資'],['card','卡費'],['tw','台股'],['us','美股'],['cash','現金']];
 const lacking=t=>NEED.filter(([k])=>get(t,k)==null).map(x=>x[1]);
 function missing(){const o=[];const f=allM().find(t=>get(t,'pay')!=null||get(t,'card')!=null)??doneM;for(let t=Math.max(doneM-11,f);t<=doneM;t++){const l=lacking(t),core=l.filter(x=>x==='薪資'||x==='卡費');if(core.length)o.push({t,l})}return o}
@@ -186,8 +190,8 @@ const divGuess=(y,mk)=>{const z=today0(),l=y>now.getFullYear()?divList(z-364,z):
 function versus(hs,days){const s=trend(hs,days),A=s[0];if(!A||!A.v||!HIST.map['TW:0050'])return[];const dv=hs.flatMap(h=>(HIST.divs[h.market+':'+h.symbol]||[]).filter(x=>x[0]>A.t).map(([d,a])=>[d,h.shares*a*(h.market==='US'?fxOn(d):1)])),bd=(HIST.divs['TW:0050']||[]).filter(x=>x[0]>A.t),p0=pxOn('TW:0050',A.t);
  return s.map(x=>({t:x.t,a:((x.v+sum(dv.filter(d=>d[0]<=x.t),d=>d[1]))/A.v-1)*100,b:((pxOn('TW:0050',x.t)+sum(bd.filter(d=>d[0]<=x.t),d=>d[1]))/p0-1)*100}))}
 // ---- 一句話說明這個月的變化
-function monthSay(s){const B=s.at(-1),A=s.at(-2);if(!A||B.t-A.t!==1)return'';const q=drivers(A,B),tot=sum(q.d,x=>x.v),up=tot>=0,w=x=>x.n==='貸款'?(x.v>0?'還貸款 ':'多借了 ')+wan(Math.abs(x.v)):x.n+(x.n==='現金'||x.n==='不動產'?(x.v>0?'多 ':'少 '):x.v>0?'漲 ':'跌 ')+wan(Math.abs(x.v)),z=[...q.d].sort((a,b)=>Math.abs(b.v)-Math.abs(a.v)),main=z.find(x=>x.v>=0===up&&x.v),ot=z.find(x=>x.v&&x.v>0!==up);
- if(Math.abs(tot)<Math.max(1e4,B.net*.003))return`和上個月底差不多。${ot&&main&&Math.abs(ot.v)>5e4?`${w(main)}，${w(ot)}，互相抵掉了。`:''}`;return`這個月${up?'多了':'少了'} ${wan(Math.abs(tot))}，主要是${main?w(main):'小幅變動'}${ot&&Math.abs(ot.v)>Math.abs(tot)*.15?`，${w(ot)}${up?'拉低了一些':'補回一部分'}`:''}。`}
+function monthSay(s){const nw=x=>{const l=x.nw.filter(y=>Math.abs(y.v)>Math.max(5e5,Math.abs(s.at(-1).net)*.1));return l.length?`另外，${l.map(y=>`${y.n} ${wan(Math.abs(y.v))}`).join('、')}是這個月才開始記的，沒算在變化裡。`:''};const B=s.at(-1),A=s.at(-2);if(!A||B.t-A.t!==1)return'';const q=drivers(A,B),tot=sum(q.d,x=>x.v),up=tot>=0,w=x=>x.n==='貸款'?(x.v>0?'還貸款 ':'多借了 ')+wan(Math.abs(x.v)):x.n+(x.n==='現金'||x.n==='不動產'?(x.v>0?'多 ':'少 '):x.v>0?'漲 ':'跌 ')+wan(Math.abs(x.v)),z=[...q.d].sort((a,b)=>Math.abs(b.v)-Math.abs(a.v)),main=z.find(x=>x.v>=0===up&&x.v),ot=z.find(x=>x.v&&x.v>0!==up);
+ if(Math.abs(tot)<Math.max(1e4,B.net*.003))return`和上個月底差不多。${ot&&main&&Math.abs(ot.v)>5e4?`${w(main)}，${w(ot)}，互相抵掉了。`:''}${nw(q)}`;return`這個月${up?'多了':'少了'} ${wan(Math.abs(tot))}，主要是${main?w(main):'小幅變動'}${ot&&Math.abs(ot.v)>Math.abs(tot)*.15?`，${w(ot)}${up?'拉低了一些':'補回一部分'}`:''}。${nw(q)}`}
 // ---- 貸款負擔：現在、每次貸款開始、寬限期結束、還完
 function burdens(){let pay=0;for(let i=0;i<12;i++)pay+=payAt(thisM-i,'pay',0)/12;if(!pay)return null;const card=avgCard(lastOf('card')??thisM,12)||0,misc=miscAvg(),fixAt=t=>sum(list('fixed').filter(f=>f.kind!=='invest'&&num(f.amount)!=null&&t>=(ix(f.from)??0)&&(!f.to||t<=ix(f.to))),f=>perYear(f)/12),ev=new Map([[thisM,'現在']]);
  for(const l of loans()){const s=ix(l.start),e=loanEndOf(l);if(s>thisM)ev.set(s,l.name+'開始');if(l.grace&&s+l.grace>thisM)ev.set(s+l.grace,l.name+'寬限期結束');if(e&&e>=thisM&&e<thisM+240)ev.set(e+1,l.name+'還完')}
