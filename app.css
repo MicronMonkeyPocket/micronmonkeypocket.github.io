@@ -20,9 +20,9 @@ svg.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;str
 main{display:block;padding-bottom:calc(156px + env(safe-area-inset-bottom,0px))}
 .in{max-width:1120px;margin:auto;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
 @media(min-width:900px){
-#nav{inset:0 auto 0 0;width:212px;display:flex;flex-direction:column;gap:4px;padding:24px 14px;background:var(--card);border:0;border-right:1px solid var(--rule)}
+#nav{inset:0 auto 0 0;width:212px;display:flex;flex-direction:column;gap:8px;padding:0 14px 20px;background:var(--card);border:0;border-right:1px solid var(--rule)}
 #nav a{grid-template-columns:24px 1fr;justify-items:start;align-items:center;gap:12px;font-size:16px;padding:10px 14px;min-height:48px;color:var(--mute)}
-#nav a[aria-current]{background:var(--soft);color:var(--act)}#nav .name{display:block;color:var(--ink);font-weight:700;font-size:20px;padding:0 14px 20px}
+#nav a{background:var(--soft);color:var(--ink);transition:background .15s}#nav a:hover{background:var(--rule)}#nav a[aria-current]{background:var(--act);color:var(--card)}#nav .name{display:flex;align-items:center;gap:12px;margin:0 -14px 12px;padding:20px 16px;background:var(--deep);color:#fff}#nav .name img{border-radius:14px;box-shadow:0 0 0 2px #ffffff2e;flex:none}#nav .name b{display:block;font-size:19px;line-height:1.25;white-space:nowrap}#nav .name small{color:#a9c9d6;font-size:14px}
 #fab{right:32px;bottom:32px}main{margin-left:212px;padding-bottom:120px}.in{padding-inline:32px}}
 /* hero */
 .hero{background:var(--deep);color:#fff;padding-top:calc(22px + env(safe-area-inset-top,0px));overflow:hidden}
