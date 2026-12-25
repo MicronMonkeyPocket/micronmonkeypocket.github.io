@@ -33,7 +33,7 @@ const Q=[
 只記得調薪幅度時，請幫我換算成月薪。`},
 {ic:'bank',t:'存款、信用卡、貸款',get:'匯入後會有：淨資產、繳費提醒、還款進度',shots:[['銀行 App','存款總覽'],['信用卡帳單','每張卡的結帳日和繳費日，還有每個月的應繳總額'],['貸款明細','剩餘本金、利率、每月還款、開始日期、總期數']],tip:'',
  p:`第 5 題：存款、信用卡和貸款。
-存款：每家銀行的餘額，外幣請先問我要不要換算。
+存款：每家銀行的餘額。外幣帳戶請另外列，寫幣別和原幣金額，不要換算成台幣。股票帳戶裡的美金第 1 題已經有了，不要重複。
 信用卡：每張的銀行、每月幾號結帳、幾號前要繳、有沒有自動扣款，和每個月所有卡加起來的應繳總額。
 貸款：種類、名稱、開始年月、貸款金額、年利率、總期數、寬限期、每月還款、剩餘本金。`},
 {ic:'build',t:'房子、保險、報稅',get:'匯入後會有：未來五年試算、到期提醒',shots:[['房子','付款時程表：總價、每一期的年月和金額'],['固定要付的錢','房租、保險、車子、訂閱，幾月付、多少錢'],['報稅資料','去年的所得淨額、應納稅額、已扣繳']],tip:'',
@@ -53,7 +53,7 @@ const final=today=>`全部給完了。請把前面確認過的內容整理成一
 {"app":"money-gg","version":1,
 "salary":[{"year":2026,"monthly":80000,"grade":null,"bonus":null}],
 "months":[{"month":"2026-06","pay":70000,"espp":12000,"card":25000}],
-"accounts":[{"bank":"玉山","balance":300000,"month":"2026-12"}],
+"accounts":[{"bank":"玉山","currency":"TWD","balance":300000,"month":"2026-12"},{"bank":"玉山外幣","currency":"JPY","balance":150000,"month":"2026-12"}],
 "holdings":[{"market":"TW","symbol":"0050","name":"元大台灣50","shares":2000,"cost":60.5}],
 "rsu_unvested":120,
 "rsu_grants":[{"date":"2025-11-01","shares":100,"vests":[{"date":"2026-11-01","shares":25}]}],
@@ -69,6 +69,7 @@ const final=today=>`全部給完了。請把前面確認過的內容整理成一
 【欄位規則】
 - 日期用 YYYY-MM-DD，月份用 YYYY-MM，都用西元（民國年加 1911）。數字不要加逗號或單位。金額是台幣，美股的 cost、price、proceeds 用美金。
 - holdings.market：台股 TW，美股 US，美金現金用 USD 而且 symbol 填 CASH、shares 填美金金額。台股單位是「張」時乘以 1000。同一檔合併成一筆。cost 是每股平均成本。
+- accounts.currency：台幣 TWD，外幣用三個英文字母的代碼（美金 USD、日圓 JPY、英鎊 GBP、歐元 EUR、人民幣 CNY…），balance 填原幣金額，不要換算。同一家銀行有好幾種外幣就分開列。
 - rsu_vests 放第 2 題已經發生的「分配」，同一天加總成一筆。rsu_grants 放第 3 題，成權表過去和未來的都要列。
 - sells.lot：RSU 歸屬的股票（Long Share Holdings）填 "RSU"，ESPP 填 "ESPP"，其他填 null。proceeds 是賣出拿到的總金額。
 - salary.monthly 是調薪後的月薪，bonus 是那一年的獎金總額。months.pay 是實際入帳金額，months.card 是那個月所有信用卡帳單加總。
@@ -96,7 +97,8 @@ function parse(j,today){const G=[],bad=[],add=(title,items)=>{items=items.filter
  add('賣出紀錄',sells.map((x,i)=>({...it(`${x.s}${x.lot?`（${x.lot}）`:''} ${x.n} 股`,`${x.d.replaceAll('-','/')}，每股 ${x.m==='US'?'US$':''}${x.p.toFixed(2)}`,[R('sells',`${x.s}-${x.d}-${x.n}`.toLowerCase(),clean({market:x.m,symbol:x.s,name:x.s==='MU'?'美光':x.s,d:x.d,shares:x.n,price:x.p,cost:x.c,fee:0,lot:x.lot}))]),sell:x})));
  add('薪水',arr(j.salary).map(x=>{const y=yr(x.year),b=pos(x.monthly),i=nn(x.bonus),g=T(x.grade,10);return!y||b==null&&i==null?skip('薪水',x):it(`${y} 年`,[b!=null?`月薪 ${b.toLocaleString('en-US')}`:'',g?`職等 ${g}`:'',i?`獎金 ${i.toLocaleString('en-US')}`:''].filter(Boolean).join('，'),[R('years',y,{...clean({base:b,ipp:i,grade:g||null}),...(b!=null?{ups:null}:{})})],b!=null&&(b<20000||b>2e6)?'月薪看起來怪怪的，請確認':'')}));
  add('每月收支',arr(j.months).map(x=>{const m=ym(x.month),o=clean({pay:nn(x.pay),espp:nn(x.espp),cardAll:nn(x.card),misc:nn(x.other)});return!m||m>today.slice(0,7)||!Object.keys(o).length?skip('每月',x):it(m.replace('-','/'),[['薪資',o.pay],['ESPP',o.espp],['卡費',o.cardAll],['其他',o.misc]].filter(v=>v[1]!=null).map(v=>`${v[0]} ${v[1].toLocaleString('en-US')}`).join('，'),[R('months',m,o)])}));
- const ac=arr(j.accounts).map(x=>({name:T(x.bank,20),v:nn(x.balance),m:ym(x.month)||today.slice(0,7)})).filter(x=>x.name&&x.v!=null);
+ const aa=arr(j.accounts).map(x=>({name:T(x.bank,20),v:nn(x.balance),m:ym(x.month)||today.slice(0,7),cur:String(x.currency||'TWD').toUpperCase().trim()})).filter(x=>x.name&&x.v!=null),ac=aa.filter(x=>x.cur==='TWD'||x.cur==='NTD'),fc=aa.filter(x=>CUR[x.cur]);for(const x of aa)if(!ac.includes(x)&&!fc.includes(x))skip('存款',x);
+ if(fc.length)add('外幣存款',[{...it(`${fc.length} 筆外幣`,fc.map(x=>`${x.name} ${x.v.toLocaleString('en-US')} ${CUR[x.cur]}`).join('、'),[]),fc}]);
  if(ac.length)add('銀行存款',[{...it(`${ac.length} 個帳戶，共 ${ac.reduce((s,x)=>s+x.v,0).toLocaleString('en-US')} 元`,ac.map(x=>`${x.name} ${x.v.toLocaleString('en-US')}`).join('、'),[]),ac}]);
  add('信用卡',arr(j.cards).map(x=>{const n=T(x.bank??x.name,20);if(!n)return skip('信用卡',x);const b=bankOf({name:n.replace(/銀行|商銀|商業/g,'')||n}),c=dom(x.close_day),d=dom(x.due_day);return{...it(T(x.name,20)||n,`結帳 ${c??'沒填'}${c?' 日':''}，繳費 ${d??'沒填'}${d?' 日':''}`,[]),card:{bank:b[0],name:T(x.name,20)||(b[0]==='other'?n:b[1]),close:c,due:d,auto:x.auto_pay===true,sure:!!(c&&d),use:'',order:99}}}));
  const LT=['house','car','credit','study','other'];

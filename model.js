@@ -19,6 +19,14 @@ const fxq=()=>QUOTE.map['FX:USDTWD'],fxNow=()=>fxq()?.close??num(S.years[now.get
 function hold(h){const f=fxNow(),pf=fxq()?.prev??f;if(h.market==='USD')return{h,px:1,v:h.shares*f,chg:0,fxc:h.shares*(f-pf),pct:null};
  const q=QUOTE.map[h.market+':'+h.symbol];if(!q)return{h,q:null,v:null,chg:0,fxc:0,pct:null};const us=h.market==='US',p=q.prev??q.close,k=us?f:1;
  return{h,q,px:q.close,v:h.shares*q.close*k,chg:h.shares*(q.close-p)*(us?pf:1),fxc:us?h.shares*q.close*(f-pf):0,pct:q.prev?(q.close/q.prev-1)*100:null,cost:num(h.cost)!=null?h.shares*h.cost*k:null}}
+// 外幣現金：每個帳戶記原幣金額（h：月份→金額），用當時的匯率換算。沒填開始月份的，當作一直都有
+const CUR={USD:'美金',JPY:'日圓',GBP:'英鎊',EUR:'歐元',CNY:'人民幣',HKD:'港幣',AUD:'澳幣',CAD:'加幣',SGD:'新加坡幣',CHF:'瑞士法郎',NZD:'紐幣',KRW:'韓元',THB:'泰銖',MYR:'馬來幣',VND:'越南盾'};
+const fcash=()=>(S.settings.fcash?.items||[]).filter(x=>CUR[x.cur]),fcQ=c=>QUOTE.map['FX:'+c+'TWD'];
+const fcAmt=(x,t=thisM)=>{if(x.from&&t<ix(x.from))return 0;const k=Object.keys(x.h||{}).sort(),b=k.filter(m=>ix(m)<=t).at(-1)??k[0];return num(x.h?.[b])??0};
+const fcRate=(c,t=thisM)=>t>=thisM?fcQ(c)?.close??(c==='USD'?fxNow():null):pxOn('FX:'+c+'TWD',Date.UTC(yr(t),mo(t),0)/864e5)??fcRate(c);
+const fcVal=(x,t)=>{const a=fcAmt(x,t),r=fcRate(x.cur,t);return a===0?0:r==null?null:a*r},fcAt=t=>sum(fcash(),x=>fcVal(x,t));
+const fcChg=()=>sum(fcash(),x=>{const q=fcQ(x.cur);return q?.prev?fcAmt(x)*(q.close-q.prev):0});
+const cashPlus=(v,t)=>fcash().length?(v||0)+fcAt(t):v;
 const holds=()=>list('holdings').filter(h=>num(h.shares)).map(hold);
 function live(){const a=holds();if(!a.length)return null;const g=f=>a.filter(x=>f(x.h.market)),tw=g(m=>m==='TW'),us=g(m=>m!=='TW');return{a,tw:tw.some(x=>x.v!=null)?sum(tw,x=>x.v):null,us:us.some(x=>x.v!=null)?sum(us,x=>x.v):null,twc:sum(tw,x=>x.chg),usc:sum(us,x=>x.chg),fxc:sum(a,x=>x.fxc),miss:a.filter(x=>x.v==null)}}
 const get=(t,k)=>{if(k==='card')return cardSum(M(t));const v=num(M(t)[k]);if(k!=='tw'&&k!=='us')return v;if(t===thisM){const l=live();if(l&&l[k]!=null)return l[k]}if(v!=null)return v;const s=SNAP.list.filter(x=>x.d.startsWith(key(t))).at(-1);return s&&+s[k]>0?+s[k]:null};
@@ -41,11 +49,11 @@ const bigAt=t=>list('big').filter(b=>ix(b.ym)===t);
 const near=(k,t)=>{const a=lastOf(k,t);return a!=null&&t-a<=6?get(a,k):null};
 function flow(t){const pay=get(t,'pay'),espp=get(t,'espp'),card=get(t,'card'),misc=get(t,'misc'),fx=fixedAt(t),live=sum(fx.filter(f=>f.kind!=='invest'),f=>f.amount),inv=sum(fx.filter(f=>f.kind==='invest'),f=>f.amount),loan=loanPay(t),big=sum(bigAt(t),b=>b.amount);
  const ok=pay!=null&&card!=null,inc=(pay||0)+(espp||0),out=(card||0)+(misc||0)+live+loan+big;return{t,pay,espp,card,misc,live,inv,loan,big,inc,out,ok,net:inc-out-inv}}
-function worth(t){const tw=near('tw',t),us=near('us',t),cash=near('cash',t),loan=loanAt(t);if(tw==null&&cash==null)return null;return{t,tw,us,cash,loan,liq:(tw||0)+(us||0)+(cash||0),prop:propAt(t),net:(tw||0)+(us||0)+(cash||0)+propAt(t)-(loan||0)}}
+function worth(t){const tw=near('tw',t),us=near('us',t),cash=cashPlus(near('cash',t),t),loan=loanAt(t);if(tw==null&&cash==null)return null;return{t,tw,us,cash,loan,liq:(tw||0)+(us||0)+(cash||0),prop:propAt(t),net:(tw||0)+(us||0)+(cash||0)+propAt(t)-(loan||0)}}
 const housePaid=p=>sum(list('big').filter(b=>b.prop===p.id&&b.paid),b=>b.amount),propVal=p=>num(p.value)??(p.type==='presale'?housePaid(p):null),propSum=()=>sum(list('props'),propVal);
 // 某個月的不動產：預售屋用到那時已付的錢，其他用現值，還沒取得的不算
 const propAt=t=>sum(list('props'),p=>{const v=num(p.value);if(v!=null)return t<thisM&&p.type!=='presale'&&ix(p.ym)!=null&&t<ix(p.ym)?0:v;return p.type==='presale'?sum(list('big').filter(b=>b.prop===p.id&&b.paid&&(t>=thisM||ix(b.ym)<=t)),b=>b.amount):0});
-const worthLast=()=>{const t=lastOf('tw')??lastOf('cash');return t==null?null:worth(t)};
+const worthLast=()=>{const t=lastOf('tw')??lastOf('cash')??(fcash().length?thisM:null);return t==null?null:worth(t)};
 const worthSeries=()=>{const a=[...new Set([...allM(),thisM])].sort((x,y)=>x-y).filter(t=>t<=thisM&&get(t,'tw')!=null),f=a.find(t=>near('cash',t)!=null);return a.filter(t=>f==null||t>=f).map(worth)};
 // ---- 用現在的庫存回推：現在的股數 × 當天的收盤價。上市前用第一天的價格
 const dayNo=d=>Math.floor(d.getTime()/864e5),today0=()=>Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/864e5);
@@ -62,7 +70,7 @@ const heldAll=()=>list('holdings').filter(h=>num(h.shares)),histOk=()=>{const h=
 // 趨勢圖的日期：近三個月和一年用每日，更久用每週
 function trend(hs,days){const z=today0(),s=new Set([z]);for(const h of hs)for(const[d]of HIST.map[h.market+':'+h.symbol]||[])if(d>=z-days)s.add(d);return[...s].sort((a,b)=>a-b).map(t=>{let v=0,g=0;for(const h of hs){const x=holdOn(h,t);if(x){v+=x.v;g+=x.g||0}}return{t,v,g}})}
 function backSeries(n=60){if(!histOk())return[];const hs=heldAll(),w=worthLast(),c0=lastOf('cash'),out=[];const cashAt=t=>{const v=near('cash',t);if(v!=null)return v;const k=[...allM(),thisM].filter(x=>get(x,'cash')!=null);if(!k.length)return null;return get(k.reduce((m,x)=>Math.abs(x-t)<Math.abs(m-t)?x:m),'cash')};
- const first=Math.min(...hs.flatMap(h=>HIST.map[h.market+':'+h.symbol]?.[0]?.[0]??[]));for(let t=thisM-n;t<thisM;t++){const day=Math.floor(Date.UTC(yr(t),mo(t),0)/864e5);if(day<first)continue;let tw=0,us=0;for(const h of hs){const x=holdOn(h,day);if(x)h.market==='TW'?tw+=x.v:us+=x.v}const cash=cashAt(t),loan=loanAt(t);const prop=propAt(t);out.push({t,tw,us,cash,loan,prop,liq:tw+us+(cash||0),net:tw+us+(cash||0)+prop-(loan||0)})}
+ const first=Math.min(...hs.flatMap(h=>HIST.map[h.market+':'+h.symbol]?.[0]?.[0]??[]));for(let t=thisM-n;t<thisM;t++){const day=Math.floor(Date.UTC(yr(t),mo(t),0)/864e5);if(day<first)continue;let tw=0,us=0;for(const h of hs){const x=holdOn(h,day);if(x)h.market==='TW'?tw+=x.v:us+=x.v}const cash=cashPlus(cashAt(t),t),loan=loanAt(t);const prop=propAt(t);out.push({t,tw,us,cash,loan,prop,liq:tw+us+(cash||0),net:tw+us+(cash||0)+prop-(loan||0)})}
  if(w)out.push({...w,tw:w.tw??0,us:w.us??0});return out}
 const WK=[['tw','台股'],['us','美股'],['cash','現金']];
 const drivers=(a,b)=>({d:[...WK.filter(([k])=>a[k]!=null&&b[k]!=null).map(([k,n])=>({n,v:b[k]-a[k]})),...((b.prop||0)!==(a.prop||0)?[{n:'不動產',v:(b.prop||0)-(a.prop||0)}]:[]),...(a.loan!=null&&b.loan!=null?[{n:'貸款',v:a.loan-b.loan}]:[])],nw:WK.filter(([k])=>a[k]==null&&b[k]!=null).map(([k,n])=>({n,v:b[k]}))});
