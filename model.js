@@ -72,7 +72,7 @@ function holdOn(h,day){if(h.market==='USD')return{v:h.shares*fxOn(day),g:null};c
 // 持股分類：公司股票、台股、美股（公司股票以外）
 const isCo=x=>x.market==='US'&&x.symbol===company(),HG={all:()=>true,co:isCo,TW:x=>x.market==='TW',US:x=>x.market!=='TW'&&!isCo(x)};
 // 手上的公司股票拆成 RSU 和 ESPP：假設先拿到的先賣，成本是拿到那天的股價
-function coLots(){const c=company(),h=list('holdings').find(x=>isCo(x)&&num(x.shares));if(!h)return null;const td=isoToday(),ss=sells().filter(isCo),k='US:'+c,rl=vests().filter(v=>v.d<=td).map(v=>({d:v.d,shares:v.shares,px:num(v.price)??pxOn(k,dms(v.d))})).concat(qList(Q0,thisM).filter(q=>q.shares&&q.vt<=thisM&&qDay(q.vt)<=td).map(q=>({d:qDay(q.vt),shares:q.shares,px:q.px}))),el=esppList().filter(p=>p.done).map(p=>({d:esppDay(p.z).replaceAll('/','-'),shares:p.sh,px:p.last})),n=l=>sum(l,x=>x.shares),r=SETUP.fifo(rl,ss.filter(x=>x.lot==='RSU')).left,e=SETUP.fifo(el,ss.filter(x=>x.lot==='ESPP')).left,q=quoteNow(),fx=fxNow(),has=rl.length>0,rn=has?Math.min(h.shares,n(r)):0,en=Math.max(0,h.shares-rn),avg=l=>{const y=l.filter(x=>x.px!=null);return y.length?sum(y,x=>x.shares*x.px)/n(y):null},mk=(shares,cost)=>({shares,cost,v:q!=null?shares*q*fx:null,c:cost!=null?shares*cost*fx:null});
+function coLots(){const c=company(),h=list('holdings').find(x=>isCo(x)&&num(x.shares));if(!h)return null;const td=isoToday(),ss=sells().filter(isCo),k='US:'+c,rl=vests().filter(v=>v.d<=td).map(v=>({d:v.d,shares:v.shares,px:num(v.price)??pxOn(k,dms(v.d))})).concat(Array.from({length:Math.max(0,now.getFullYear()-2027)},(_,i)=>qStk(2027+i)).filter(s=>s&&qDay(s.vt)<=td).map(s=>({d:qDay(s.vt),shares:s.sh,px:s.px}))),el=esppList().filter(p=>p.done).map(p=>({d:esppDay(p.z).replaceAll('/','-'),shares:p.sh,px:p.last})),n=l=>sum(l,x=>x.shares),r=SETUP.fifo(rl,ss.filter(x=>x.lot==='RSU')).left,e=SETUP.fifo(el,ss.filter(x=>x.lot==='ESPP')).left,q=quoteNow(),fx=fxNow(),has=rl.length>0,rn=has?Math.min(h.shares,n(r)):0,en=Math.max(0,h.shares-rn),avg=l=>{const y=l.filter(x=>x.px!=null);return y.length?sum(y,x=>x.shares*x.px)/n(y):null},mk=(shares,cost)=>({shares,cost,v:q!=null?shares*q*fx:null,c:cost!=null?shares*cost*fx:null});
  return{h,has,q,rsu:mk(rn,avg(r)),espp:mk(en<.5?0:en,avg(e)),lots:r,got:n(rl),gotE:n(el),off:has?n(r)-h.shares:0,sold:l=>ss.filter(x=>x.lot===l)}}
 const heldAll=()=>list('holdings').filter(h=>num(h.shares)),histOk=()=>{const h=heldAll().filter(x=>x.market!=='USD');return h.length>0&&h.every(x=>HIST.map[x.market+':'+x.symbol]||!QUOTE.map[x.market+':'+x.symbol])};
 // 趨勢圖的日期：近三個月和一年用每日，更久用每週
@@ -141,16 +141,17 @@ function rsuInc(y,price){const cy=now.getFullYear(),d=S.years[y]||{},k='US:'+com
  const rows=vests().filter(v=>yr(v.t)===y).map(v=>{const past=v.d<=td,h=past?pxOn(k,dms(v.d)):null,p=num(v.price)??h??(past?d.price??q:pathAt(v.t,to)),fx=past&&HIST.map['FX:USDTWD']?fxOn(dms(v.d)):past?d.fx||fxNow():fxNow();return{...v,past,p,fx,val:v.shares*p*fx,own:num(v.price)!=null}});
  const rest=Math.max(0,shareY(y)-grantY(y));let rp,rf;if(y<=cy){rp=a?.p??d.price??q;rf=a?.fx??(d.fx||fxNow())}else{rp=sum([...Array(12).keys()],i=>pathAt(y*12+i,to))/12;rf=fxNow()}
  const known=sum(rows,r=>r.val);return{rows,rest,rp,rf,known,total:known+rest*rp*rf,lo:a&&y<=cy?known+rest*a.lo.t:null,hi:a&&y<=cy?known+rest*a.hi.t:null}}
-// ---- 季分潤：2027/1 起每季一次。第一次全現金，之後現金和股票各半；股票預設滿一年才拿到
-const Q0=2027*12,qSet=()=>S.settings.qps||{},qOn=()=>company()==='MU',qLag=()=>qSet().now?0:12,isQ=t=>t>=Q0&&(t-Q0)%3===0,qDay=t=>key(t)+'-30';
+// ---- 季分潤：2027/1 起每季一次。第一次全現金，之後現金和股票各半。
+// 股票不是每季給：同一財年各季的股票，財年底（9 月）一起發放，隔一年成權
+const Q0=2027*12,qSet=()=>S.settings.qps||{},qOn=()=>company()==='MU',isQ=t=>t>=Q0&&(t-Q0)%3===0,qDay=t=>key(t)+'-30';
 // 某一季填的數字；沒填時，用「後面都先用這個估」的金額
-const qAt=t=>{if(!isQ(t)||!qOn())return null;const x=qSet().items?.[key(t)],e=qSet().est,own=num(x?.v)!=null,v=own?x.v:num(e?.v)!=null&&t>ix(e.from)?e.v:null;if(v==null)return null;const cash=t===Q0?v:Math.round(v/2);return{t,v,own,act:own&&!!x.act,cash,stock:v-cash,sh:num(x?.sh)}};
+const qAt=t=>{if(!isQ(t)||!qOn())return null;const x=qSet().items?.[key(t)],e=qSet().est,own=num(x?.v)!=null,v=own?x.v:num(e?.v)!=null&&t>ix(e.from)?e.v:null;if(v==null)return null;const cash=t===Q0?v:Math.round(v/2);return{t,v,own,act:own&&!!x.act,cash,stock:v-cash}};
 const qPx=(t,target)=>{const d=qDay(t),k='US:'+company(),past=d<=isoToday();return{p:past?pxOn(k,dms(d))??quoteNow()??0:pathAt(t,target??quoteNow()??0),fx:past?fxOn(dms(d)):fxNow()}};
-// 每一季：現金、拿到幾股、哪個月入帳、入帳時值多少
-const qOne=(t,target)=>{const q=qAt(t);if(!q)return null;const a=qPx(t,target),vt=t+(q.stock?qLag():0),b=vt===t?a:qPx(vt,target),sh=!q.stock?0:q.sh??(a.p?Math.round(q.stock/a.p/a.fx*10)/10:0);return{...q,shares:sh,est:q.sh==null,vt,val:!q.stock?0:vt===t&&q.sh==null?q.stock:sh*b.p*b.fx,px:b.p}};
-const qList=(t0,t1,target)=>{const o=[];if(!qOn())return o;for(let t=Math.max(Q0,t0-((t0-Q0)%3+3)%3);t<=t1;t+=3){const q=t>=t0?qOne(t,target):null;if(q)o.push(q)}return o};
-// 某一年真正入帳的：當年的現金＋當年拿到的股票（所得稅和總薪酬都用這個）
-const qInc=(y,target)=>{const a=y*12,b=a+11,l=qList(a-12,b,target),cash=sum(l.filter(q=>q.t>=a),q=>q.cash),stock=sum(l.filter(q=>q.stock&&q.vt>=a&&q.vt<=b),q=>q.val);return{cash,stock,all:cash+stock}};
+const qList=(t0,t1)=>{const o=[];for(let t=Math.max(Q0,t0);t<=t1;t++){const q=qAt(t);if(q)o.push(q)}return o};
+// y 年累積的股票：幾股、什麼時候發放和成權、成權時值多少。股數用發放時的股價換算，有填實際股數就用實際的
+const qStk=(y,target)=>{const v=sum(qList(y*12,y*12+11),q=>q.stock);if(!v)return null;const gt=y*12+8,vt=gt+12,own=num(qSet().sh?.[y]),a=qPx(gt,target),b=qPx(vt,target),sh=own??(a.p?Math.round(v/a.p/a.fx*10)/10:0);return{y,v,gt,vt,own:own!=null,sh,px:b.p,val:sh*b.p*b.fx}};
+// 某一年真正入帳的：當年的現金＋當年成權的股票（所得稅和總薪酬都用這個）
+const qInc=(y,target)=>{const cash=sum(qList(y*12,y*12+11),q=>q.cash),stock=qStk(y-1,target)?.val||0;return{cash,stock,all:cash+stock}};
 const qCash=t=>qAt(t)?.cash||0;
 function compY(y,target){let pay=0,espp=0,rsu=0;for(let i=0;i<12;i++){const t=y*12+i;pay+=payAt(t,'pay',plan().raise);espp+=payAt(t,'espp',plan().raise)}const gain=esppGain(y,target);
  const past=y<now.getFullYear();rsu=rsuInc(y,target).total;const q=qInc(y,target);return{y,pay,espp,rsu,gain,qps:q.all,all:pay+espp+rsu+gain+q.all,past}}
@@ -177,7 +178,7 @@ const coVal=price=>{const q=quoteNow();return q?sum(coHold(),x=>x.v*(price/q)**x
 const rsuOf=(y,price)=>{let v=0;for(let i=0;i<12;i++){const t=y*12+i;v+=shareM(t)*pathAt(t,price)}return v*(S.years[y]?.fx||fxNow())};
 function simulate(p,years=5){const w=worthLast();if(!w)return[];const end=(now.getFullYear()+years)*12+11,out=[{t:w.t,liq:w.liq}],hp=hasPay();const q=quoteNow(),ch=q&&w.t===thisM?coHold():[],co=t=>sum(ch,x=>x.v*(pathAt(t,p.price)/q)**x.k);let cash=w.cash||0,keep=1,stk=w.liq-cash-sum(ch,x=>x.v);
  const late=sum(list('big').filter(b=>!b.paid&&ix(b.ym)<=w.t),b=>b.amount);
- const gn={};for(const e of esppList(p.price,years))gn[e.z]=e.gain;for(const q of qList(w.t-12,end,p.price)){gn[q.t]=(gn[q.t]||0)+q.cash;if(q.stock)gn[q.vt]=(gn[q.vt]||0)+q.val}
+ const gn={};for(const e of esppList(p.price,years))gn[e.z]=e.gain;for(const q of qList(w.t,end))gn[q.t]=(gn[q.t]||0)+q.cash;for(let y=yr(w.t)-1;y<=yr(end);y++){const s=qStk(y,p.price);if(s)gn[s.vt]=(gn[s.vt]||0)+s.val}
  for(let t=w.t+1;t<=end;t++){const d=S.years[yr(t)]||{};let inc=payAt(t,'pay',p.raise)+payAt(t,'espp',p.raise)+shareM(t)*pathAt(t,p.price)*(d.fx||fxNow());const tax=mo(t)===5&&hp?taxBill(yr(t)-1,p):0;
   inc+=gn[t]||0;const c=get(t,'card')??p.card,mm=get(t,'misc')??miscAvg(),o=c+mm+sum(fixedAt(t).filter(f=>f.kind!=='invest'),f=>f.amount)+loanPay(t)+sum(bigAt(t),b=>b.paid?0:b.amount)+tax+(t===w.t+1?late:0);
   if(stk>0)stk*=1+p.ret/1200;stk+=inc-o;let cv=co(t)*keep;if(stk<0&&cv>0){const s=Math.min(cv,-stk);keep*=1-s/cv;stk+=s;cv-=s}out.push({t,liq:stk+cash+cv,co:cv,inc,out:o,tax})}
