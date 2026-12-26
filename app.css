@@ -197,3 +197,5 @@ html{overscroll-behavior-y:contain}
 .kp dd small{white-space:normal}
 :root[data-fz=big] :is(.hero,.stk) .seg button{font-size:16px;padding-inline:4px}
 #h-info,#s-i{min-height:1.6em}
+#h-ex[hidden],#h-info[hidden]{display:none}
+.card>:is(.ch,p.m)+:is(.seg,.btn,.chips,.lg){margin-top:12px}

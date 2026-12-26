@@ -51,13 +51,13 @@ const bigAt=t=>list('big').filter(b=>ix(b.ym)===t);
 const near=(k,t)=>{const a=lastOf(k,t);return a!=null&&t-a<=6?get(a,k):null};
 function flow(t){const pay=get(t,'pay'),espp=get(t,'espp'),card=get(t,'card'),misc=get(t,'misc'),fx=fixedAt(t),live=sum(fx.filter(f=>f.kind!=='invest'),f=>f.amount),inv=sum(fx.filter(f=>f.kind==='invest'),f=>f.amount),loan=loanPay(t),big=sum(bigAt(t),b=>b.amount);
  const ok=pay!=null&&card!=null,inc=(pay||0)+(espp||0),out=(card||0)+(misc||0)+live+loan+big;return{t,pay,espp,card,misc,live,inv,loan,big,inc,out,ok,net:inc-out-inv}}
-function worth(t){const tw=near('tw',t),us=near('us',t),cash=cashPlus(near('cash',t),t),loan=loanAt(t);if(tw==null&&cash==null)return null;return{t,tw,us,cash,loan,liq:(tw||0)+(us||0)+(cash||0),prop:propAt(t),net:(tw||0)+(us||0)+(cash||0)+propAt(t)-(loan||0)}}
+function worth(t){const tw=near('tw',t),us=near('us',t),cash=cashPlus(near('cash',t),t),loan=loanAt(t);if(tw==null&&cash==null&&!propAt(t))return null;return{t,tw,us,cash,loan,liq:(tw||0)+(us||0)+(cash||0),prop:propAt(t),net:(tw||0)+(us||0)+(cash||0)+propAt(t)-(loan||0)}}
 // 有房貸卻沒記房子，淨資產會低很多
 const needHouse=()=>loans().some(l=>l.type==='house'&&(loanBal(l,thisM)||0)>0)&&!list('props').some(p=>(p.type==='house'||p.type==='presale')&&(propVal(p)||0)>0);
 const housePaid=p=>sum(list('big').filter(b=>b.prop===p.id&&b.paid),b=>b.amount),propVal=p=>num(p.value)??(p.type==='presale'?housePaid(p):null),propSum=()=>sum(list('props'),propVal);
 // 某個月的不動產：預售屋用到那時已付的錢，其他用現值，還沒取得的不算
 const propAt=t=>sum(list('props'),p=>{const v=num(p.value);if(v!=null)return t<thisM&&p.type!=='presale'&&ix(p.ym)!=null&&t<ix(p.ym)?0:v;return p.type==='presale'?sum(list('big').filter(b=>b.prop===p.id&&b.paid&&(t>=thisM||ix(b.ym)<=t)),b=>b.amount):0});
-const worthLast=()=>{const t=lastOf('tw')??lastOf('cash')??(fcash().length?thisM:null);return t==null?null:worth(t)};
+const worthLast=()=>{const t=lastOf('tw')??lastOf('cash')??(fcash().length||propSum()>0?thisM:null);return t==null?null:worth(t)};
 const worthSeries=()=>{const a=[...new Set([...allM(),thisM])].sort((x,y)=>x-y).filter(t=>t<=thisM&&get(t,'tw')!=null),f=a.find(t=>near('cash',t)!=null);return a.filter(t=>f==null||t>=f).map(worth)};
 // ---- 用現在的庫存回推：現在的股數 × 當天的收盤價。上市前用第一天的價格
 const dayNo=d=>Math.floor(d.getTime()/864e5),today0=()=>Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/864e5);
