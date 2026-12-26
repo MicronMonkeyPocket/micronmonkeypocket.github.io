@@ -17,6 +17,7 @@ return{sb,merge,
  bulk:rows=>line(async()=>{for(let i=0;i<rows.length;i+=200)ok(await sb.from('records').upsert(rows.slice(i,i+200).map(({kind,id,data})=>({kind,id,data})),{onConflict:'user_id,kind,id'}))}),
  delMany:(kind,ids)=>line(async()=>{if(!ids.length)return;ok(await sb.from('records').delete().eq('kind',kind).in('id',ids));for(const i of ids)delete S[kind][i]}),
  putMany:(kind,rows)=>line(async()=>{if(!rows.length)return;const n=rows.map(([id,p])=>({kind,id,data:merge(S[kind][id]||{},p)}));ok(await sb.from('records').upsert(n,{onConflict:'user_id,kind,id'}));for(const x of n)S[kind][x.id]=x.data}),
+ async names(l){return Object.fromEntries(ok(await sb.from('quotes').select('symbol,name').eq('market','TW').in('name',l)).map(x=>[x.name,x.symbol]))},
  async find(market,s,history){if(market==='TW')return ok(await sb.from('quotes').select().eq('market','TW').eq('symbol',s).maybeSingle());const{data,error}=await sb.functions.invoke('quotes',{body:{symbol:s,history}});if(error){if(error.context?.status===404)return null;throw error}return data},
  async send(images){const id=crypto.randomUUID();for(const image of images)ok(await sb.from('shots').insert({batch:id,mime:'image/jpeg',image}));ok(await sb.from('drafts').insert({id,shots:images.length}))},
 // 手機通知：這台裝置有沒有開
