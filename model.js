@@ -142,14 +142,14 @@ function rsuInc(y,price){const cy=now.getFullYear(),d=S.years[y]||{},k='US:'+com
  const rest=Math.max(0,shareY(y)-grantY(y));let rp,rf;if(y<=cy){rp=a?.p??d.price??q;rf=a?.fx??(d.fx||fxNow())}else{rp=sum([...Array(12).keys()],i=>pathAt(y*12+i,to))/12;rf=fxNow()}
  const known=sum(rows,r=>r.val);return{rows,rest,rp,rf,known,total:known+rest*rp*rf,lo:a&&y<=cy?known+rest*a.lo.t:null,hi:a&&y<=cy?known+rest*a.hi.t:null}}
 // ---- 季分潤：2027/1 起每季一次。第一次全現金，之後現金和股票各半。
-// 股票不是每季給：同一財年各季的股票，財年底（9 月）一起發放，隔一年成權
+// 股票不是每季給：同一財年各季的股票，10 月和最後一季的現金一起發放，隔年 10 月成權
 const Q0=2027*12,qSet=()=>S.settings.qps||{},qOn=()=>company()==='MU',isQ=t=>t>=Q0&&(t-Q0)%3===0,qDay=t=>key(t)+'-30';
 // 某一季填的數字；沒填時，用「後面都先用這個估」的金額
 const qAt=t=>{if(!isQ(t)||!qOn())return null;const x=qSet().items?.[key(t)],e=qSet().est,own=num(x?.v)!=null,v=own?x.v:num(e?.v)!=null&&t>ix(e.from)?e.v:null;if(v==null)return null;const cash=t===Q0?v:Math.round(v/2);return{t,v,own,act:own&&!!x.act,cash,stock:v-cash}};
 const qPx=(t,target)=>{const d=qDay(t),k='US:'+company(),past=d<=isoToday();return{p:past?pxOn(k,dms(d))??quoteNow()??0:pathAt(t,target??quoteNow()??0),fx:past?fxOn(dms(d)):fxNow()}};
 const qList=(t0,t1)=>{const o=[];for(let t=Math.max(Q0,t0);t<=t1;t++){const q=qAt(t);if(q)o.push(q)}return o};
 // y 年累積的股票：幾股、什麼時候發放和成權、成權時值多少。股數用發放時的股價換算，有填實際股數就用實際的
-const qStk=(y,target)=>{const v=sum(qList(y*12,y*12+11),q=>q.stock);if(!v)return null;const gt=y*12+8,vt=gt+12,own=num(qSet().sh?.[y]),a=qPx(gt,target),b=qPx(vt,target),sh=own??(a.p?Math.round(v/a.p/a.fx*10)/10:0);return{y,v,gt,vt,own:own!=null,sh,px:b.p,val:sh*b.p*b.fx}};
+const qStk=(y,target)=>{const v=sum(qList(y*12,y*12+11),q=>q.stock);if(!v)return null;const gt=y*12+9,vt=gt+12,own=num(qSet().sh?.[y]),a=qPx(gt,target),b=qPx(vt,target),sh=own??(a.p?Math.round(v/a.p/a.fx*10)/10:0);return{y,v,gt,vt,own:own!=null,sh,px:b.p,val:sh*b.p*b.fx}};
 // 某一年真正入帳的：當年的現金＋當年成權的股票（所得稅和總薪酬都用這個）
 const qInc=(y,target)=>{const cash=sum(qList(y*12,y*12+11),q=>q.cash),stock=qStk(y-1,target)?.val||0;return{cash,stock,all:cash+stock}};
 const qCash=t=>qAt(t)?.cash||0;
