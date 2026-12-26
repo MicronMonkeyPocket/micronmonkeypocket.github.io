@@ -29,7 +29,11 @@ const fcChg=()=>sum(fcash(),x=>{const q=fcQ(x.cur);return q?.prev?fcAmt(x)*(q.cl
 const cashPlus=(v,t)=>fcash().length?(v||0)+fcAt(t):v;
 const holds=()=>list('holdings').filter(h=>num(h.shares)).map(hold);
 function live(){const a=holds();if(!a.length)return null;const g=f=>a.filter(x=>f(x.h.market)),tw=g(m=>m==='TW'),us=g(m=>m!=='TW');return{a,tw:tw.some(x=>x.v!=null)?sum(tw,x=>x.v):null,us:us.some(x=>x.v!=null)?sum(us,x=>x.v):null,twc:sum(tw,x=>x.chg),usc:sum(us,x=>x.chg),fxc:sum(a,x=>x.fxc),miss:a.filter(x=>x.v==null)}}
-const get=(t,k)=>{if(k==='card')return cardSum(M(t));const v=num(M(t)[k]);if(k!=='tw'&&k!=='us')return v;if(t===thisM){const l=live();if(l&&l[k]!=null)return l[k]}if(v!=null)return v;const s=SNAP.list.filter(x=>x.d.startsWith(key(t))).at(-1);return s&&+s[k]>0?+s[k]:null};
+// 以前的存款不可考：從哪個月開始才可靠。更早的月份用那個月的數字代替，走勢才不會憑空跳一段
+const cashFrom=()=>{const t=ix(S.settings.app?.cashFrom);return t!=null&&num(M(t).cash)!=null?t:null};
+// 連續 3 個月以上都是同一個整數，最近才變：多半是暫填的
+const cashFake=()=>{if(cashFrom()!=null)return null;const a=Object.keys(S.months).map(ix).filter(t=>t!=null&&num(M(t).cash)!=null).sort((x,y)=>x-y),t=a.pop();if(t==null||a.length<3)return null;const v=M(a.at(-1)).cash;let n=0;while(a.length&&M(a.pop()).cash===v)n++;return n>=3&&v!==M(t).cash&&v>0&&v%1e4===0?{t,n,v}:null};
+const get=(t,k)=>{if(k==='card')return cardSum(M(t));if(k==='cash'){const f=cashFrom();if(f!=null&&t<f)return M(f).cash}const v=num(M(t)[k]);if(k!=='tw'&&k!=='us')return v;if(t===thisM){const l=live();if(l&&l[k]!=null)return l[k]}if(v!=null)return v;const s=SNAP.list.filter(x=>x.d.startsWith(key(t))).at(-1);return s&&+s[k]>0?+s[k]:null};
 const lastOf=(k,max=thisM)=>{const a=allM().filter(t=>t<=max);if(max>=thisM&&!a.includes(thisM))a.push(thisM);return a.filter(t=>get(t,k)!=null).at(-1)??null};
 // ---- 貸款：從最近一次知道的餘額往後推；有寬限期就先只繳利息
 const loans=()=>list('loans');
@@ -172,7 +176,7 @@ function yearNeed(y,p=plan()){const v={loan:0,big:0,mort:0,tax:hasPay()&&y*12+4>
 const accts=()=>S.settings.accts?.items||[];
 const acctLast=(id,t)=>{for(let z=t;z>t-36;z--){const v=num(M(z).accts?.[id]);if(v!=null)return{v,t:z}}return null};
 // 對帳：上月存款＋薪資－支出，應該等於這個月的存款
-function recon(t){const a=M(t-1),b=M(t);if(num(a.cash)==null||num(b.cash)==null||num(b.pay)==null||cardSum(b)==null)return null;const f=flow(t),sell=sum(sells().filter(x=>x.market==='TW'&&ix(x.d)===t),x=>x.proceeds),exp=a.cash+f.pay-f.out-f.inv+sell,diff=b.cash-exp;return{t,a:a.cash,b:b.cash,pay:f.pay,out:f.out,inv:f.inv,sell,exp,diff,bad:!b.recOk&&(a.cash!==b.cash||t>=thisM-1)&&Math.abs(diff)>Math.max(20000,f.pay*.2)}}
+function recon(t){const a=M(t-1),b=M(t),cf=cashFrom();if(cf!=null&&t<=cf)return null;if(num(a.cash)==null||num(b.cash)==null||num(b.pay)==null||cardSum(b)==null)return null;const f=flow(t),sell=sum(sells().filter(x=>x.market==='TW'&&ix(x.d)===t),x=>x.proceeds),exp=a.cash+f.pay-f.out-f.inv+sell,diff=b.cash-exp;return{t,a:a.cash,b:b.cash,pay:f.pay,out:f.out,inv:f.inv,sell,exp,diff,bad:!b.recOk&&(a.cash!==b.cash||t>=thisM-1)&&Math.abs(diff)>Math.max(20000,f.pay*.2)}}
 const reconBad=()=>{for(let t=thisM;t>=thisM-3;t--){const r=recon(t);if(r)return r.bad?r:null}return null};
 // ---- 賣出和已實現損益（台幣）
 const sells=()=>list('sells').map(x=>{const fx=x.market==='US'?num(x.fx)??fxOn(dms(x.d)):1,net=x.shares*x.price-(num(x.fee)||0);return{...x,fx,proceeds:net*fx,gain:num(x.cost)!=null?(net-x.shares*x.cost)*fx:null}}).sort((a,b)=>a.d<b.d?1:-1);
