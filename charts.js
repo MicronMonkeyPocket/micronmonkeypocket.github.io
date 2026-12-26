@@ -30,7 +30,7 @@ function bars(id,items){plot(id,(W,H)=>{const tot=s=>sum(s,x=>Math.max(0,x.v||0)
 const runs=a=>{const o=[];a.forEach((m,i)=>{if(!m)return;const l=o.at(-1);l&&l[1]===i-1?l[1]=i:o.push([i,i])});return o};
 const lgd=a=>`<div class="lg">${a.map(([n,c])=>`<span><i style="background:${c}"></i>${esc(n)}</span>`).join('')}</div>`;
 // 圖表互動：點一下或左右滑只看數字，要看明細再按提示裡的按鈕
-const TIP=(()=>{const tip=document.getElementById('tip'),NS='http://www.w3.org/2000/svg',SEL='svg [data-tip]',GO={cm:'看這個月的卡費',mon:'看這個月的明細',cy:'看這一年的組成',cat:'看有哪些',tday:'看哪幾檔變最多',pm:'看錢怎麼進出',tgt:'換算成我的錢',raise:'修改這次調薪',quick:'去填寫',to:'看明細'};
+const TIP=(()=>{const tip=document.getElementById('tip'),NS='http://www.w3.org/2000/svg',SEL='svg [data-tip]',GO={qps:'填這一季',cm:'看這個月的卡費',mon:'看這個月的明細',cy:'看這一年的組成',cat:'看有哪些',tday:'看哪幾檔變最多',pm:'看錢怎麼進出',tgt:'換算成我的錢',raise:'修改這次調薪',quick:'去填寫',to:'看明細'};
  let el=null,pin=false,drag=null;const actOf=h=>h?.dataset.do||'',now1=h=>/^wiz:|^cf:|^raise$|^npick:/.test(actOf(h)),live=h=>actOf(h).startsWith('npick:')&&+actOf(h).slice(6);
  const clear=()=>{const v=el?.ownerSVGElement;if(v){v.classList.remove('sel');v.querySelectorAll('.on').forEach(e=>e.classList.remove('on'));v.querySelector('.xh')?.remove()}el=null;pin=false;tip.hidden=true};
  const show=(h,p)=>{if(!h?.isConnected)return clear();if(h!==el){clear();el=h;const v=h.ownerSVGElement,d=h.dataset;

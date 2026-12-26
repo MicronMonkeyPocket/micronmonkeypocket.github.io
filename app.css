@@ -199,3 +199,4 @@ html{overscroll-behavior-y:contain}
 #h-info,#s-i{min-height:1.6em}
 #h-ex[hidden],#h-info[hidden]{display:none}
 .card>:is(.ch,p.m)+:is(.seg,.btn,.chips,.lg){margin-top:12px}
+:is(.hero,.stk) .seg:has(>button:nth-child(5)) button{padding-inline:2px;flex:1 1 auto}
