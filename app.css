@@ -202,3 +202,14 @@ html{overscroll-behavior-y:contain}
 :is(.hero,.stk) .seg:has(>button:nth-child(5)) button{padding-inline:2px;flex:1 1 auto}
 
 .mch{display:flex;gap:8px;align-items:center;overflow-x:auto;margin:10px -20px 0;padding:2px 20px;scrollbar-width:none}.mch::-webkit-scrollbar{display:none}.mch>*{flex:none}.mch .btn{min-height:40px;padding:0 14px}
+
+.plot svg rect:focus-visible{outline:3px solid var(--s1)!important;outline-offset:-3px;border-radius:6px}.hme .plot svg rect:focus-visible{outline-color:#fff!important}.dn-c circle:focus-visible{outline:3px solid var(--ink)!important;outline-offset:2px}
+@media(orientation:landscape) and (max-height:500px) and (max-width:899px){
+body:not(.out) #nav{inset:0 auto 0 0;width:calc(72px + env(safe-area-inset-left,0px));grid-template-columns:1fr;grid-auto-rows:1fr;border-top:0;border-right:1px solid var(--rule);padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px)) max(4px,env(safe-area-inset-left,0px));overflow-y:auto}
+body:not(.out) :is(#nav a,#fab){min-height:44px;padding:3px 0;align-content:center;font-size:14px;line-height:1.15}body:not(.out) :is(#nav,#fab) svg.ic{width:20px;height:20px}
+body:not(.out) main{margin-left:calc(72px + env(safe-area-inset-left,0px));padding-bottom:28px}
+body:not(.out) #toast{bottom:16px}body:not(.out) #upb{bottom:12px;left:84px}
+.hme:has(.plot){display:grid;grid-template-columns:minmax(0,41fr) minmax(0,59fr);grid-template-rows:auto auto auto 1fr;padding-bottom:12px}
+.hme:has(.plot)>.in{width:100%;margin:0}.hme:has(.plot)>.in:first-of-type{grid-area:1/1/5/2;padding-right:0}.hme:has(.plot)>:not(.gear):not(.in:first-of-type){grid-column:2}
+.hme:has(.plot) .hm{min-height:0}.hme:has(.plot) .hx{width:100%}.hme:has(.plot) .isle{display:none}.hme:has(.plot) .plot{height:186px}
+}

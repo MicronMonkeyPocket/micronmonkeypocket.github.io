@@ -37,10 +37,10 @@ const get=(t,k)=>{if(k==='card')return cardSum(M(t));if(k==='cash'){const f=cash
 const lastOf=(k,max=thisM)=>{const a=allM().filter(t=>t<=max);if(max>=thisM&&!a.includes(thisM))a.push(thisM);return a.filter(t=>get(t,k)!=null).at(-1)??null};
 // ---- 貸款：從最近一次知道的餘額往後推；有寬限期就先只繳利息
 const loans=()=>list('loans');
-function loanWalk(l,until){const s=ix(l.start)??0,g=num(l.grace)||0,n=num(l.months),r=(num(l.rate)||0)/1200,known=num(l.bal)!=null&&ix(l.balYm)!=null,t0=known?ix(l.balYm):s-1;let b=known?l.bal:num(l.amount),pay=0;const an=(p,k)=>!p||k<=0?0:r?p*r/(1-(1+r)**-k):p/k;let fixedPay=null;
+function loanWalk(l,until){const s=ix(l.start)??0,g=num(l.grace)||0,n=num(l.months),rl=(l.rates||[]).filter(x=>ix(x.ym)!=null&&num(x.rate)!=null).sort((a,b)=>ix(a.ym)-ix(b.ym)),rAt=t=>{let v=num(l.rate)||0;for(const x of rl)if(ix(x.ym)<=t)v=num(x.rate);return v/1200},known=num(l.bal)!=null&&ix(l.balYm)!=null,t0=known?ix(l.balYm):s-1;let r=rAt(t0),chg=false,b=known?l.bal:num(l.amount),pay=0;const an=(p,k)=>!p||k<=0?0:r?p*r/(1-(1+r)**-k):p/k;let fixedPay=null;
  if(b==null){const last=n?s+n-1:Infinity;pay=until>=s&&until<=last?(until<s+g?num(l.gracePay)??num(l.pay)??0:num(l.pay)??0):0;return{bal:null,pay}}
  if(until<=t0){const k=until-s;return{bal:until<s?0:known&&until===t0?l.bal:null,pay:until>=s&&!(known&&until===t0&&l.bal<=0)?(k<g?num(l.gracePay)??num(l.pay)??0:num(l.pay)??0):0}}
- for(let t=t0+1;t<=until;t++){if(t<s){pay=0;continue}if(b<=0){pay=0;b=0;continue}const k=t-s,it=b*r;if(k<g)pay=num(l.gracePay)??it;else{if(num(l.pay)!=null)pay=l.pay;else{fixedPay??=n?an(b,n-k):0;pay=fixedPay}}pay=Math.min(pay,b+it);b=b+it-pay;if(b<.5)b=0}
+ for(let t=t0+1;t<=until;t++){if(t<s){pay=0;continue}if(b<=0){pay=0;b=0;continue}const k=t-s,r1=rAt(t);if(r1!==r){r=r1;fixedPay=null;chg=true}const it=b*r;if(k<g)pay=chg?it:num(l.gracePay)??it;else{if(num(l.pay)!=null&&!(chg&&n))pay=l.pay;else{fixedPay??=n?an(b,n-k):0;pay=fixedPay}}pay=Math.min(pay,b+it);b=b+it-pay;if(b<.5)b=0}
  return{bal:until>=s-1?b:0,pay}}
 const loanBal=(l,t)=>loanWalk(l,t).bal,loanPayOf=(l,t)=>loanWalk(l,t).pay;
 // 還有欠款卻算不出每月還多少
@@ -72,7 +72,13 @@ function holdOn(h,day){if(h.market==='USD')return{v:h.shares*fxOn(day),g:null};c
 // 持股分類：公司股票、台股、美股（公司股票以外）
 const isCo=x=>x.market==='US'&&x.symbol===company(),HG={all:()=>true,co:isCo,TW:x=>x.market==='TW',US:x=>x.market!=='TW'&&!isCo(x)};
 // 手上的公司股票拆成 RSU 和 ESPP：假設先拿到的先賣，成本是拿到那天的股價
-function coLots(){const c=company(),h=list('holdings').find(x=>isCo(x)&&num(x.shares));if(!h)return null;const td=isoToday(),ss=sells().filter(isCo),k='US:'+c,rl=vests().filter(v=>v.d<=td).map(v=>({d:v.d,shares:v.shares,px:num(v.price)??pxOn(k,dms(v.d))})).concat(Array.from({length:Math.max(0,now.getFullYear()-2027)},(_,i)=>qStk(2027+i)).filter(s=>s&&qDay(s.vt)<=td).map(s=>({d:qDay(s.vt),shares:s.sh,px:s.px}))),el=esppList().filter(p=>p.done).map(p=>({d:esppDay(p.z).replaceAll('/','-'),shares:p.sh,px:p.last})),n=l=>sum(l,x=>x.shares),r=SETUP.fifo(rl,ss.filter(x=>x.lot==='RSU')).left,e=SETUP.fifo(el,ss.filter(x=>x.lot==='ESPP')).left,q=quoteNow(),fx=fxNow(),has=rl.length>0,rn=has?Math.min(h.shares,n(r)):0,en=Math.max(0,h.shares-rn),avg=l=>{const y=l.filter(x=>x.px!=null);return y.length?sum(y,x=>x.shares*x.px)/n(y):null},mk=(shares,cost)=>({shares,cost,v:q!=null?shares*q*fx:null,c:cost!=null?shares*cost*fx:null});
+// 每次拿到的公司股票：RSU（含季分潤成權的股票）和 ESPP
+function lotsOf(k){const td=isoToday(),q='US:'+company();return k==='RSU'?vests().filter(v=>v.d<=td).map(v=>({d:v.d,shares:v.shares,px:num(v.price)??pxOn(q,dms(v.d)),k:'RSU'})).concat(Array.from({length:Math.max(0,now.getFullYear()-2027)},(_,i)=>qStk(2027+i)).filter(s=>s&&qDay(s.vt)<=td).map(s=>({d:qDay(s.vt),shares:s.sh,px:s.px,k:'季分潤',est:!s.own}))):esppList().filter(p=>p.done).map(p=>({d:esppDay(p.z).replaceAll('/','-'),shares:p.sh,px:p.last,k:'ESPP',est:!p.fixed}))}
+// 到帳了、但還沒加進持股的。改過股數那天以前的，當作已經有算
+const LOT0='2026-12-27',arrivals=()=>{const h=list('holdings').find(isCo),f=[LOT0,S.settings.app?.lotTo,h?.at].filter(Boolean).sort().at(-1);return company()?[...lotsOf('RSU'),...lotsOf('ESPP')].filter(x=>x.d>f&&x.shares>0).sort((a,b)=>a.d<b.d?-1:1):[]};
+// 這筆賣出照「先拿到先賣」算的成本；有一批查不到股價就不算
+const lotCost=id=>{const s=S.sells[id];if(!s?.lot)return null;const l=lotsOf(s.lot).filter(x=>x.d<=s.d);if(!l.length||l.some(x=>x.px==null))return null;return SETUP.fifo(l,sells().filter(x=>isCo(x)&&x.lot===s.lot)).out.find(o=>o.id===id)?.cost??null};
+function coLots(){const c=company(),h=list('holdings').find(x=>isCo(x)&&num(x.shares));if(!h)return null;const ss=sells().filter(isCo),rl=lotsOf('RSU'),el=lotsOf('ESPP'),n=l=>sum(l,x=>x.shares),r=SETUP.fifo(rl,ss.filter(x=>x.lot==='RSU')).left,e=SETUP.fifo(el,ss.filter(x=>x.lot==='ESPP')).left,q=quoteNow(),fx=fxNow(),has=rl.length>0,rn=has?Math.min(h.shares,n(r)):0,en=Math.max(0,h.shares-rn),avg=l=>{const y=l.filter(x=>x.px!=null);return y.length?sum(y,x=>x.shares*x.px)/n(y):null},mk=(shares,cost)=>({shares,cost,v:q!=null?shares*q*fx:null,c:cost!=null?shares*cost*fx:null});
  return{h,has,q,rsu:mk(rn,avg(r)),espp:mk(en<.5?0:en,avg(e)),lots:r,lotsE:e,got:n(rl),gotE:n(el),off:has?n(r)-h.shares:0,sold:l=>ss.filter(x=>x.lot===l)}}
 const heldAll=()=>list('holdings').filter(h=>num(h.shares)),histOk=()=>{const h=heldAll().filter(x=>x.market!=='USD');return h.length>0&&h.every(x=>HIST.map[x.market+':'+x.symbol]||!QUOTE.map[x.market+':'+x.symbol])};
 // 趨勢圖的日期：近三個月和一年用每日，更久用每週
@@ -188,7 +194,7 @@ function yearNeed(y,p=plan()){const v={loan:0,big:0,mort:0,tax:hasPay()&&y*12+4>
 const accts=()=>S.settings.accts?.items||[];
 const acctLast=(id,t)=>{for(let z=t;z>t-36;z--){const v=num(M(z).accts?.[id]);if(v!=null)return{v,t:z}}return null};
 // 對帳：上月存款＋薪資－支出，應該等於這個月的存款
-function recon(t){const a=M(t-1),b=M(t),cf=cashFrom();if(cf!=null&&t<=cf)return null;if(num(a.cash)==null||num(b.cash)==null||num(b.pay)==null||cardSum(b)==null)return null;const f=flow(t),sell=sum(sells().filter(x=>x.market==='TW'&&ix(x.d)===t),x=>x.proceeds),exp=a.cash+f.pay+f.qps-f.out-f.inv+sell,diff=b.cash-exp;return{t,a:a.cash,b:b.cash,pay:f.pay,out:f.out,inv:f.inv,sell,exp,diff,bad:!b.recOk&&(a.cash!==b.cash||t>=thisM-1)&&Math.abs(diff)>Math.max(20000,f.pay*.2)}}
+function recon(t){const a=M(t-1),b=M(t),cf=cashFrom();if(cf!=null&&t<=cf)return null;if(num(a.cash)==null||num(b.cash)==null||num(b.pay)==null||cardSum(b)==null)return null;const f=flow(t),sell=sum(sells().filter(x=>(x.market==='TW'?x.to!=='':/^(cash$|acc:)/.test(x.to||''))&&ix(x.d)===t),x=>x.proceeds),exp=a.cash+f.pay+f.qps-f.out-f.inv+sell,diff=b.cash-exp;return{t,a:a.cash,b:b.cash,pay:f.pay,out:f.out,inv:f.inv,sell,exp,diff,bad:!b.recOk&&(a.cash!==b.cash||t>=thisM-1)&&Math.abs(diff)>Math.max(20000,f.pay*.2)}}
 const reconBad=()=>{for(let t=thisM;t>=thisM-3;t--){const r=recon(t);if(r)return r.bad?r:null}return null};
 // ---- 賣出和已實現損益（台幣）
 const sells=()=>list('sells').map(x=>{const fx=x.market==='US'?num(x.fx)??fxOn(dms(x.d)):1,net=x.shares*x.price-(num(x.fee)||0);return{...x,fx,proceeds:net*fx,gain:num(x.cost)!=null?(net-x.shares*x.cost)*fx:null}}).sort((a,b)=>a.d<b.d?1:-1);
@@ -223,7 +229,7 @@ function health(){const w=worthLast();if(!w)return[];const o=[],add=(k,lv,v,s,go
  let inc=0;if(lp!=null)for(let i=0;i<12;i++)inc+=payAt(thisM-i,'pay',plan().raise);
  if(mth&&w.cash==null)add('緊急預備金',1,'沒有存款紀錄','填銀行存款後，會算出能撐幾個月','assets/cash');else if(mth){const c=w.cash/mth;add('緊急預備金',c>=6?0:c>=3?1:2,c.toFixed(1)+' 個月','現金能撐幾個月的支出，至少 6 個月比較安心','assets/cash')}
  const bill=sum(list('big').filter(b=>!b.paid&&ix(b.ym)<=thisM+12),b=>b.amount)+(lp!=null?taxBill(taxYear(),plan()):0);if(bill)add('一年內大額付款',(w.cash||0)>=bill?0:w.liq>=bill*2?1:2,wan(bill),(w.cash||0)>=bill?'現金夠付':`現金還差 ${wan(bill-(w.cash||0))}，要先規劃賣股`,'plan');
- const L=live();if(L&&w.liq){const g={};for(const x of L.a)if(x.v&&x.h.market!=='USD'&&!isFund(x.h)){const k=x.h.tracks||x.h.symbol;g[k]=(g[k]||0)+x.v}const t=Object.entries(g).sort((a,b)=>b[1]-a[1])[0];if(t){const p=t[1]/w.liq*100;add('單一股票比重',p<25?0:p<50?1:2,Math.round(p)+'%',t[0]===company()?`${t[0]} 相關。薪水也來自公司，風險會疊在一起`:`${t[0]} 相關，它跌的時候影響最大`,'assets/hold')}}
+ const L=live();if(L&&w.liq){const g={};for(const x of L.a)if(x.v&&x.h.market!=='USD'&&!isFund(x.h)){const k=x.h.tracks||x.h.symbol;g[k]=(g[k]||0)+x.v}const t=Object.entries(g).sort((a,b)=>b[1]-a[1])[0];if(t){const p=t[1]/w.liq*100;add('單一股票比重',p<25?0:p<50?1:2,Math.round(p)+'%',t[0]===company()?`${t[0]} 相關占股票加現金的比例。薪水也來自公司，風險會疊在一起`:`${t[0]} 相關占股票加現金的比例，它跌的時候影響最大`,'assets/hold')}}
  if(inc){const p=loanPay(thisM)*12/inc*100;if(p)add('還款占收入',p<30?0:p<40?1:2,Math.round(p)+'%','一年還款 ÷ 實發薪資，30% 以下比較輕鬆','assets/loan')}
  if(inc){const s=(inc-mth*12)/inc*100;add('儲蓄率',s>=20?0:s>=5?1:2,Math.round(s)+'%','薪資扣掉支出後剩下的比例，不含 RSU','flow/sum')}
  const ins=sum(fixedNow().filter(f=>f.cat==='ins'),perYear);if(inc)add('保費占收入',!ins?1:ins/inc<=.1?0:1,ins?(ins/inc*100).toFixed(1)+'%':'沒有紀錄',ins?'常見參考是收入的 10% 上下，保障內容也要一起看':'把保單記下來，才知道保障夠不夠','flow/fixed');
