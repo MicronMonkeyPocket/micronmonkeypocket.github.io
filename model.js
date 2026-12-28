@@ -1,6 +1,10 @@
 // 計算：全部是純函式，資料放在 S。月份以整數表示：年*12+月-1
 const S={months:{},years:{},fixed:{},big:{},cards:{},todos:{},tx:{},settings:{},holdings:{},taxes:{},grants:{},loans:{},props:{},sells:{}};
 const QUOTE={map:{}},SNAP={list:[]},MARK={map:{}},SHOT={can:false,list:[]},PUSH={on:false},HIST={map:{},divs:{},ready:false},TARGET={list:[]};
+// 盤中價：日期比收盤價新，或同一天但比較晚，才蓋上去。原本的收盤價留在 base
+function overlay(l){let ch=false;for(const x of l){const k=x.market+':'+x.symbol,c=QUOTE.map[k],q=c?.base||c;if(!q)continue;const up=x.d>q.d||x.d===q.d&&Date.parse(x.at)>Date.parse(q.updated_at),n=up?{...q,close:+x.price,prev:x.prev!=null?+x.prev:q.d<x.d?q.close:q.prev,d:x.d,at:x.at,base:q}:q;if(n.close!==c.close||n.at!==c.at){QUOTE.map[k]=n;ch=true}}return ch}
+// 市場現在有沒有開盤（當地時間，不看國定假日）
+const mktOpen=m=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:m==='TW'?'Asia/Taipei':'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value])),t=+p.hour*60+ +p.minute;return!/^S/.test(p.weekday)&&(m==='TW'?t>=540&&t<=835:t>=570&&t<=985)};
 const now=new Date();
 const ix=s=>{const m=/^(\d{4})-(\d{1,2})/.exec(s||'');return m?m[1]*12+ +m[2]-1:null};
 const key=t=>Math.floor(t/12)+'-'+String(t%12+1).padStart(2,'0');
