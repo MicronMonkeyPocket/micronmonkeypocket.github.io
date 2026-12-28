@@ -73,13 +73,13 @@ function holdOn(h,day){if(h.market==='USD')return{v:h.shares*fxOn(day),g:null};c
 const isCo=x=>x.market==='US'&&x.symbol===company(),HG={all:()=>true,co:isCo,TW:x=>x.market==='TW',US:x=>x.market!=='TW'&&!isCo(x)};
 // 手上的公司股票拆成 RSU 和 ESPP：假設先拿到的先賣，成本是拿到那天的股價
 // 每次拿到的公司股票：RSU（含季分潤成權的股票）和 ESPP
-function lotsOf(k){const td=isoToday(),q='US:'+company();return k==='RSU'?vests().filter(v=>v.d<=td).map(v=>({d:v.d,shares:v.shares,px:num(v.price)??pxOn(q,dms(v.d)),k:'RSU'})).concat(Array.from({length:Math.max(0,now.getFullYear()-2027)},(_,i)=>qStk(2027+i)).filter(s=>s&&qDay(s.vt)<=td).map(s=>({d:qDay(s.vt),shares:s.sh,px:s.px,k:'季分潤',est:!s.own}))):esppList().filter(p=>p.done).map(p=>({d:esppDay(p.z).replaceAll('/','-'),shares:p.sh,px:p.last,k:'ESPP',est:!p.fixed}))}
+function lotsOf(k){const td=isoToday(),q='US:'+company();return k==='RSU'?vests().filter(v=>v.d<=td).map(v=>({d:v.d,shares:v.shares,px:num(v.price)??pxOn(q,dms(v.d)),k:'RSU'})).concat(Array.from({length:Math.max(0,now.getFullYear()-2027)},(_,i)=>qStk(2027+i)).filter(s=>s&&qDay(s.vt)<=td).map(s=>({d:qDay(s.vt),shares:s.sh,px:s.px,k:'季分潤',est:!s.own}))):esppList().filter(p=>p.done).map(p=>({d:esppDay(p.z).replaceAll('/','-'),shares:p.sh,px:p.price,mk:p.last,k:'ESPP',est:!p.fixed}))}
 // 到帳了、但還沒加進持股的。改過股數那天以前的，當作已經有算
 const LOT0='2026-12-27',arrivals=()=>{const h=list('holdings').find(isCo),f=[LOT0,S.settings.app?.lotTo,h?.at].filter(Boolean).sort().at(-1);return company()?[...lotsOf('RSU'),...lotsOf('ESPP')].filter(x=>x.d>f&&x.shares>0).sort((a,b)=>a.d<b.d?-1:1):[]};
 // 這筆賣出照「先拿到先賣」算的成本；有一批查不到股價就不算
-const lotCost=id=>{const s=S.sells[id];if(!s?.lot)return null;const l=lotsOf(s.lot).filter(x=>x.d<=s.d);if(!l.length||l.some(x=>x.px==null))return null;return SETUP.fifo(l,sells().filter(x=>isCo(x)&&x.lot===s.lot)).out.find(o=>o.id===id)?.cost??null};
-function coLots(){const c=company(),h=list('holdings').find(x=>isCo(x)&&num(x.shares));if(!h)return null;const ss=sells().filter(isCo),rl=lotsOf('RSU'),el=lotsOf('ESPP'),n=l=>sum(l,x=>x.shares),r=SETUP.fifo(rl,ss.filter(x=>x.lot==='RSU')).left,e=SETUP.fifo(el,ss.filter(x=>x.lot==='ESPP')).left,q=quoteNow(),fx=fxNow(),has=rl.length>0,rn=has?Math.min(h.shares,n(r)):0,en=Math.max(0,h.shares-rn),avg=l=>{const y=l.filter(x=>x.px!=null);return y.length?sum(y,x=>x.shares*x.px)/n(y):null},mk=(shares,cost)=>({shares,cost,v:q!=null?shares*q*fx:null,c:cost!=null?shares*cost*fx:null});
- return{h,has,q,rsu:mk(rn,avg(r)),espp:mk(en<.5?0:en,avg(e)),lots:r,lotsE:e,got:n(rl),gotE:n(el),off:has?n(r)-h.shares:0,sold:l=>ss.filter(x=>x.lot===l)}}
+let lfC=null;const lotFifo=(lot,f='px')=>{if(!lfC){lfC={};queueMicrotask(()=>lfC=null)}return lfC[lot+f]??=lotFifo0(lot,f)},lotFifo0=(lot,f)=>{const l=lotsOf(lot).map(x=>({...x,px:x[f]??x.px}));return l.length&&!l.some(x=>x.px==null)?new Map(SETUP.fifo(l,list('sells').filter(x=>isCo(x)&&x.lot===lot)).out.map(o=>[o.id,o.cost])):new Map()},lotCost=id=>S.sells[id]?.lot?lotFifo(S.sells[id].lot).get(id)??null:null;
+function coLots(){const c=company(),h=list('holdings').find(x=>isCo(x)&&num(x.shares));if(!h)return null;const ss=sells().filter(isCo),rl=lotsOf('RSU'),el=lotsOf('ESPP'),n=l=>sum(l,x=>x.shares),r=SETUP.fifo(rl,ss.filter(x=>x.lot==='RSU')).left,e=SETUP.fifo(el,ss.filter(x=>x.lot==='ESPP')).left,q=quoteNow(),fx=fxNow(),has=rl.length>0,rn=has?Math.min(h.shares,n(r)):0,en=Math.max(0,h.shares-rn),avg=l=>{const y=l.filter(x=>x.px!=null);return y.length?sum(y,x=>x.shares*x.px)/n(y):null},mk=(shares,cost,tax)=>({shares,cost,tc:tax!=null?shares*tax*fx:null,v:q!=null?shares*q*fx:null,c:cost!=null?shares*cost*fx:null});
+ return{h,has,q,rsu:mk(rn,avg(r)),espp:mk(en<.5?0:en,avg(e),avg(e.map(x=>({...x,px:x.mk})))),lots:r,lotsE:e,got:n(rl),gotE:n(el),off:has?n(r)-h.shares:0,sold:l=>ss.filter(x=>x.lot===l)}}
 const heldAll=()=>list('holdings').filter(h=>num(h.shares)),histOk=()=>{const h=heldAll().filter(x=>x.market!=='USD');return h.length>0&&h.every(x=>HIST.map[x.market+':'+x.symbol]||!QUOTE.map[x.market+':'+x.symbol])};
 // 趨勢圖的日期：近三個月和一年用每日，更久用每週
 function trend(hs,days){const z=today0(),s=new Set([z]);for(const h of hs)for(const[d]of HIST.map[h.market+':'+h.symbol]||[])if(d>=z-days)s.add(d);return[...s].sort((a,b)=>a-b).map(t=>{let v=0,g=0;for(const h of hs){const x=holdOn(h,t);if(x){v+=x.v;g+=x.g||0}}return{t,v,g}})}
@@ -183,9 +183,9 @@ const qStk=(y,target)=>{const v=sum(qList(y*12,y*12+11),q=>q.stock);if(!v)return
 // 某一年真正入帳的：當年的現金＋當年成權的股票（所得稅和總薪酬都用這個）
 const qInc=(y,target)=>{const cash=sum(qList(y*12,y*12+11),q=>q.cash),stock=qStk(y-1,target)?.val||0;return{cash,stock,all:cash+stock}};
 const qCash=t=>qAt(t)?.cash||0;
-// 每年總薪酬：稅前、照錢進來的日期算（1 到 12 月）
+// 每年總薪酬：稅前、照錢進來的日期算（1 到 12 月）。ESPP 扣款已經在薪資裡，折扣價差算股票盈虧
 function compY(y,target){let rsu=0;const{pay,espp,gross,cut}=grossY(y,plan().raise),gain=esppGain(y,target);
- const past=y<now.getFullYear();rsu=rsuInc(y,target).total;const q=qInc(y,target);return{y,gross,pay,espp,cut,rsu,gain,qps:q.all,all:gross+rsu+gain+q.all,past}}
+ const past=y<now.getFullYear();rsu=rsuInc(y,target).total;const q=qInc(y,target);return{y,gross,pay,espp,cut,rsu,gain,qps:q.all,all:gross+rsu+q.all,past}}
 const hasPay=()=>lastOf('pay')!=null||raises().length>0;
 // ---- 綜所稅。級距：[上限, 稅率, 累進差額]
 const TAX={2025:{ex:97000,std:131000,sal:218000,b:[[590000,.05,0],[1330000,.12,41300],[2660000,.2,147700],[4980000,.3,413700],[Infinity,.4,911700]]},2026:{ex:101000,std:136000,sal:227000,b:[[610000,.05,0],[1380000,.12,42700],[2770000,.2,153100],[5190000,.3,430100],[Infinity,.4,949100]]}};
@@ -220,11 +220,13 @@ const acctLast=(id,t)=>{for(let z=t;z>t-36;z--){const v=num(M(z).accts?.[id]);if
 function recon(t){const a=M(t-1),b=M(t),cf=cashFrom();if(cf!=null&&t<=cf)return null;if(num(a.cash)==null||num(b.cash)==null||num(b.pay)==null||cardSum(b)==null)return null;const f=flow(t),sell=sum(sells().filter(x=>(x.market==='TW'?x.to!=='':/^(cash$|acc:)/.test(x.to||''))&&ix(x.d)===t),x=>x.proceeds),exp=a.cash+f.pay+f.qps-f.out-f.inv+sell,diff=b.cash-exp;return{t,a:a.cash,b:b.cash,pay:f.pay,out:f.out,inv:f.inv,sell,exp,diff,bad:!b.recOk&&(a.cash!==b.cash||t>=thisM-1)&&Math.abs(diff)>Math.max(20000,f.pay*.2)}}
 const reconBad=()=>{for(let t=thisM;t>=thisM-3;t--){const r=recon(t);if(r)return r.bad?r:null}return null};
 // ---- 賣出和已實現損益（台幣）
-const sells=()=>list('sells').map(x=>{const fx=x.market==='US'?num(x.fx)??fxOn(dms(x.d)):1,net=x.shares*x.price-(num(x.fee)||0);return{...x,fx,proceeds:net*fx,gain:num(x.cost)!=null?(net-x.shares*x.cost)*fx:null}}).sort((a,b)=>a.d<b.d?1:-1);
+// ESPP：盈虧用打折後的買價算；報稅用買進那天的市價（折扣價差已經算其他所得，不能再算一次）。
+// 以前記的成本是市價，和市價差不多的就換回買價
+const sells=()=>{const l=list('sells'),es=l.some(x=>isCo(x)&&x.lot==='ESPP'),pd=es?lotFifo('ESPP'):null,mk=es?lotFifo('ESPP','mk'):null;return l.map(x=>{const fx=x.market==='US'?num(x.fx)??fxOn(dms(x.d)):1,net=x.shares*x.price-(num(x.fee)||0),e=es&&isCo(x)&&x.lot==='ESPP',p=e?pd.get(x.id):null,k=e?mk.get(x.id):null;let cost=num(x.cost),tc=cost;if(cost!=null&&p&&k){if(Math.abs(cost/k-1)<Math.min(.07,(1-p/k)/2)||x.est&&cost>(p+k)/2)cost=Math.round(cost*p/k*100)/100;else tc=Math.max(cost,k)}const g=c=>c!=null?(net-x.shares*c)*fx:null;return{...x,cost,fx,proceeds:net*fx,gain:g(cost),tgain:g(tc)}}).sort((a,b)=>a.d<b.d?1:-1)};
 // 台股手續費 0.1425%（最低 20 元）；證交稅股票 0.3%、ETF 0.1%
 const sellFee=(market,symbol,shares,price)=>{if(market!=='TW')return 0;const v=shares*price;return v>0?Math.max(20,Math.round(v*.001425))+Math.round(v*(/^00/.test(symbol)?.001:.003)):0};
 // 海外所得：賣美股的淨獲利＋美股股利。沒有成本的，用賣出金額的 20% 當獲利；虧損只能抵同一年賣股的獲利
-const overseasOf=y=>{const l=sells().filter(x=>x.market==='US'&&x.d.startsWith(y+'-')),a=l.filter(x=>x.gain!=null),b=l.filter(x=>x.gain==null),real=sum(a,x=>x.gain),est=sum(b,x=>x.proceeds*.2);return{n:l.length,real,est,miss:b.length,gain:Math.max(0,real+est),div:divGuess(y,'US')}};
+const overseasOf=y=>{const l=sells().filter(x=>x.market==='US'&&x.d.startsWith(y+'-')),a=l.filter(x=>x.tgain!=null),b=l.filter(x=>x.tgain==null),real=sum(a,x=>x.tgain),est=sum(b,x=>x.proceeds*.2);return{n:l.length,real,est,miss:b.length,gain:Math.max(0,real+est),div:divGuess(y,'US')}};
 const overseasGuess=y=>{const o=overseasOf(y);return o.gain+o.div};
 // ---- 股利：用現在的股數 × 每次除息的金額
 function divList(from,to){const o=[];for(const h of heldAll()){for(const[d,a]of HIST.divs[h.market+':'+h.symbol]||[])if(d>=from&&d<=to)o.push({h,d,a,v:h.shares*a*(h.market==='US'?fxOn(d):1)})}return o.sort((a,b)=>b.d-a.d)}
