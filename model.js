@@ -107,19 +107,25 @@ const plan=()=>{const a=lastOf('card');return{...PLAN0(),card:Math.round((avgCar
 // 平常一個月實際入帳占月薪多少：看最近 14 個月的中位數，獎金月不算。沒有紀錄時當作 93% 再扣 ESPP
 const payQ=()=>{const q=[];for(let t=thisM;t>thisM-14;t--){const b=baseM(t),v=num(M(t).pay);if(b&&v!=null&&v<b*1.05)q.push(v/b)}q.sort((a,b)=>a-b);return q.length?q[q.length>>1]:null};
 // 沒填過 ESPP 的人：入帳比例很高，就當作沒有參加
-const esppIn=()=>{const e=esppSet(),q=payQ();return e.on&&!(q!=null&&q>.93-e.pct/200)?e.pct/100:0};
+const esppIn=()=>{const e=esppSet(),q=payQ();return e.on&&!(S.settings.espp?.pct==null&&q!=null&&q>.93-e.pct/200)?e.pct/100:0};
 // 一次性獎金（稅前）：已經含在那個月的入帳裡，估以後的薪資時要拿掉。公司先扣約 7%
 const onceOf=t=>num(M(t).once)||0,ONCE=.93;
+// IPP：years[y] 記 ipp（稅前）和 ippT（哪個月發的）。以後每年在 ippMon 發，照最近一次的月數估
+const ippMon=()=>num(S.settings.app?.ippMon)||11,ippAt=t=>{const d=S.years[yr(t)];return num(d?.ipp)&&d.ippT===mo(t)?d.ipp:0};
+const ippGuess=(t,raise)=>{if(S.years[yr(t)]?.ippT)return ippAt(t);if(mo(t)!==ippMon()||t<thisM)return 0;for(let y=yr(t)-1;y>yr(t)-20;y--){const d=S.years[y];if(num(d?.ipp)&&d.ippT){const b=baseM(y*12+d.ippT-1);return b?d.ipp*baseM(t,raise)/b:d.ipp}}return 0};
 // 某月薪資：有紀錄用紀錄，沒有就用最近一次同月份的數字乘上加薪，再沒有就用月薪估
 function payAt(t,k,raise){const v=get(t,k);if(v!=null)return v;const some=lastOf(k)!=null;
- if(some)for(let r=t-12;r>t-12*45;r-=12){let x=get(r,k);if(x!=null){if(k==='pay')x=Math.max(0,x-onceOf(r)*ONCE);const b=baseM(t,raise),b0=baseM(r,raise);return x*(b&&b0?b/b0:(1+raise/100)**(yr(t)-yr(r)))}}
+ if(some)for(let r=t-12;r>t-12*45;r-=12){let x=get(r,k);if(x!=null){const b=baseM(t,raise),b0=baseM(r,raise),g=b&&b0?b/b0:(1+raise/100)**(yr(t)-yr(r));
+  // ESPP：照設定的比例，去年同月因為獎金扣得特別多的，照去年
+  if(k==='espp'){const p=esppIn();return b&&b0&&p&&x<b0*p*1.5?Math.round(b*p):x*g}
+  if(k!=='pay')return x*g;const kn=onceOf(r)+ippAt(r);x=Math.max(0,x-kn*ONCE);const nm=b*(payQ()??.8),q=b&&b0&&(kn||x<b0*.5)?Math.max(nm,x*g):x*g,i=ippGuess(t,raise)*ONCE;return q+(b&&q>b*2.5&&!S.years[yr(t)]?.ippT?0:i)}}
  const f=raises()[0]?.t,b=f!=null&&(t>=f||t>=thisM-11)?baseM(t,raise):0,first=allM().find(z=>get(z,k)!=null);
  if(k==='espp')return some&&t<first?0:Math.round(b*esppIn());
  if(b)return Math.round(b*Math.min(1,Math.max(.5,payQ()??.93-esppIn())));
  if(!some||t<first)return 0;const z=allM().map(x=>get(x,'pay')).filter(x=>x!=null).sort((x,y)=>x-y);return z[z.length>>1]}
 // 某一年的稅前薪資：入帳加回 ESPP 扣款，再用平常月份的比例加回稅和勞健保。有月薪的月份至少算月薪
 function grossY(y,raise){let pay=0,espp=0,real=0;const at=t=>[payAt(t,'pay',raise),payAt(t,'espp',raise)],ms=Array.from({length:12},(_,i)=>y*12+i);let q=[];for(let z=y;z>y-4&&!q.length;z--)for(let i=0;i<12;i++){const t=z*12+i,b=baseM(t);if(!b||get(t,'pay')==null)continue;const v=sum(at(t));if(v<b*1.05&&v>b*.6)q.push(v/b)}
- q.sort((a,b)=>a-b);const ratio=q.length?Math.min(1,Math.max(.75,q[q.length>>1])):1,f=raises()[0]?.t,none=lastOf('pay')==null;let gross=0;for(const t of ms){const[p,e]=at(t);pay+=p;espp+=e;if(get(t,'pay')!=null)real++;gross+=Math.max((p+e)/ratio,f!=null&&t>=f?baseM(t,raise):0)}
+ q.sort((a,b)=>a-b);const ratio=q.length?Math.min(1,Math.max(.75,q[q.length>>1])):1,f=raises()[0]?.t,none=lastOf('pay')==null;let gross=0;for(const t of ms){const[p,e]=at(t);pay+=p;espp+=e;if(get(t,'pay')!=null)real++;const kn=none?0:onceOf(t)+(ippAt(t)||(get(t,'pay')==null?ippGuess(t,raise):0));gross+=kn+Math.max((p+e-kn*ONCE)/ratio,f!=null&&t>=f?baseM(t,raise):0)}
  if(none){const own=num(S.years[y]?.ipp),l=own==null&&y>=now.getFullYear()?Object.keys(S.years).map(Number).filter(k=>k<y&&k>=now.getFullYear()-1&&num(S.years[k].ipp)!=null).at(-1):null,ipp=own??(l?S.years[l].ipp*(baseM(y*12+9,raise)/(baseM(l*12+9,raise)||1)):0),x=ipp+sum(ms,onceOf);gross+=x;pay+=x*ONCE}
  return{pay,espp,gross,cut:Math.max(0,gross-pay-espp),ratio,real}}
 // ---- RSU：每筆授予各自有歸屬日；年度資料的股數多出來的部分，平均分到各月
@@ -148,7 +154,9 @@ const lastAnn=()=>mo(thisM)>=11?now.getFullYear():now.getFullYear()-1,raiseMiss=
 // 某個月的月薪。還沒發生的，每年 11 月用預估的加薪幅度往上加
 const novs=(a,b)=>Math.floor((b-10)/12)-Math.floor((a-10)/12);
 const baseM=(t,g)=>{const r=raises();if(!r.length)return 0;const x=r.filter(u=>u.t<=t).at(-1);if(!x)return r[0].base;if(x!==r.at(-1))return x.base;const a=Math.max(x.t,thisM);return x.base*(t>a?(1+(g??S.settings.app?.plan?.raise??PLAN0().raise)/100)**novs(a,t):1)};
-function esppPay(t){const v=get(t,'espp');if(v!=null)return{v,est:false};return{v:Math.round(baseM(t)*esppSet().pct/100),est:true}}
+function esppPay(t){const v=get(t,'espp');if(v!=null)return{v,est:false};return{v:lastOf('espp')!=null?payAt(t,'espp',plan().raise):Math.round(baseM(t)*esppSet().pct/100),est:true}}
+// 空白格子裡的灰色數字：App 估算時真的用的那個
+const guess=(t,k)=>{const v=k==='espp'?(esppIn()?payAt(t,k,plan().raise):0):payAt(t,k,plan().raise);return v>0?Math.round(v):null};
 function esppList(target,ahead=3){const e=esppSet(),sy=company();if(!e.on||!sy)return[];const f=allM().find(t=>num(M(t).espp)>0)??thisM-6,s0=e.start-1,out=[];let t=f;while((t%12-s0+12)%6)t--;
  for(;t<=(now.getFullYear()+ahead)*12+11;t+=6){const z=t+5,done=z<thisM,ms=[0,1,2,3,4,5].map(i=>esppPay(t+i)),a=e.actual?.[key(t)]||{},pay=num(a.pay)??sum(ms,x=>x.v),px=u=>pathAt(u,target??quoteNow()??0),first=t<=thisM?mark(sy,t)?.first:px(t),last=done?mark(sy,z)?.last:px(z);if(!first||!last||!pay)continue;
   const fx=(done?mark('USDTWD',z)?.last:null)??fxNow(),price=num(a.price)??Math.min(first,last)*(1-e.disc/100),mk=num(a.last)??last,sh=num(a.shares)??Math.floor(pay/fx/price);out.push({t,z,done,pay,first,last:mk,fx,price,sh,gain:sh*(mk-price)*fx,est:!done||(a.pay==null&&ms.some(x=>x.est)),fixed:a.shares!=null})}
