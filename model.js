@@ -87,6 +87,18 @@ function coLots(){const c=company(),h=list('holdings').find(x=>isCo(x)&&num(x.sh
 const heldAll=()=>list('holdings').filter(h=>num(h.shares)),histOk=()=>{const h=heldAll().filter(x=>x.market!=='USD');return h.length>0&&h.every(x=>HIST.map[x.market+':'+x.symbol]||!QUOTE.map[x.market+':'+x.symbol])};
 // 趨勢圖的日期：近三個月和一年用每日，更久用每週
 function trend(hs,days){const z=today0(),s=new Set([z]);for(const h of hs)for(const[d]of HIST.map[h.market+':'+h.symbol]||[])if(d>=z-days)s.add(d);return[...s].sort((a,b)=>a-b).map(t=>{let v=0,g=0;for(const h of hs){const x=holdOn(h,t);if(x){v+=x.v;g+=x.g||0}}return{t,v,g}})}
+// 每日損益：前一個交易日收盤時手上的股數 × 當天漲跌（美股含匯率），當天賣掉的用賣價算，除息的股利加回來
+// 股數從現在往回推：賣出紀錄、RSU 和 ESPP 到帳有日期，其他買進沒有日期，當作一直持有
+function dayPL(hs,days){const z=today0(),out=new Map(),late=new Set(arrivals().map(x=>x.k+x.d)),lots=company()?[...lotsOf('RSU'),...lotsOf('ESPP')].filter(x=>!late.has(x.k+x.d)).map(x=>({d:dms(x.d),n:x.shares})):[],all=sells().filter(x=>x.cut!==false);
+ for(const h of hs){if(h.market==='USD')continue;const k=h.market+':'+h.symbol,q=QUOTE.map[k],b=q?.base,us=h.market==='US',qd=q?dms(q.d):null,p=(HIST.map[k]||[]).filter(x=>x[0]>=z-days-20&&(qd==null||x[0]<qd));if(!p.length)continue;if(b&&dms(b.d)>p.at(-1)[0]&&dms(b.d)<qd)p.push([dms(b.d),b.close]);if(q)p.push([qd,q.close]);
+  const ss=all.filter(x=>x.market===h.market&&x.symbol===h.symbol).map(x=>({d:dms(x.d),n:x.shares,p:x.price})),ls=isCo(h)?lots:[],dv=HIST.divs[k]||[];
+  for(let i=1;i<p.length;i++){const[t,p1]=p[i];if(t<z-days)continue;let p0=p[i-1][1];const div=sum(dv.filter(x=>x[0]>p[i-1][0]&&x[0]<=t),x=>x[1]);
+   // 中間缺了幾天的收盤價：最後一天改用報價附的前一日價格，才不會把好幾天的漲跌算成一天
+   if(i===p.length-1&&q?.prev&&!div&&t-p[i-1][0]>1&&Math.abs(q.prev/p0-1)>.005)p0=+q.prev;
+   const n=Math.max(0,h.shares+sum(ss.filter(x=>x.d>=t),x=>x.n)-sum(ls.filter(x=>x.d>=t),x=>x.n));if(!n)continue;
+   const f1=us?fxOn(t):1,f0=us?fxOn(p[i-1][0]):1,so=ss.filter(x=>x.d===t),v=n*(p1*f1-p0*f0)-sum(so,x=>x.n*(p1-x.p))*f1+n*div*f1;
+   let o=out.get(t);if(!o)out.set(t,o={t,v:0,b:0,tw:0,us:0,it:[]});o.v+=v;o.b+=n*p0*f0;o[us?'us':'tw']+=v;o.it.push({h,n,v,p:p1,pct:((p1+div)/p0-1)*100,div:n*div*f1,sold:sum(so,x=>x.n)})}}
+ return[...out.values()].sort((x,y)=>x.t-y.t)}
 function backSeries(n=60){if(!histOk())return[];const hs=heldAll(),w=worthLast(),c0=lastOf('cash'),out=[];const cashAt=t=>{const v=near('cash',t);if(v!=null)return v;const k=[...allM(),thisM].filter(x=>get(x,'cash')!=null);if(!k.length)return null;return get(k.reduce((m,x)=>Math.abs(x-t)<Math.abs(m-t)?x:m),'cash')};
  const first=Math.min(...hs.flatMap(h=>HIST.map[h.market+':'+h.symbol]?.[0]?.[0]??[]));for(let t=thisM-n;t<thisM;t++){const day=Math.floor(Date.UTC(yr(t),mo(t),0)/864e5);if(day<first)continue;let tw=0,us=0;for(const h of hs){const x=holdOn(h,day);if(x)h.market==='TW'?tw+=x.v:us+=x.v}const cash=cashPlus(cashAt(t),t),loan=loanAt(t);const prop=propAt(t);out.push({t,tw,us,cash,loan,prop,liq:tw+us+(cash||0),net:tw+us+(cash||0)+prop-(loan||0)})}
  if(w)out.push({...w,tw:w.tw??0,us:w.us??0});return out}

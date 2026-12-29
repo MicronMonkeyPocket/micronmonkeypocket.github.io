@@ -75,7 +75,7 @@ table{border-collapse:collapse;width:100%;font-size:calc(14px*var(--fz))}td,th{p
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* 漲紅跌綠（台灣慣例），一律附箭頭 */
-.up{color:light-dark(#c8102e,#ff8080)}.dn{color:light-dark(#00713f,#52d39b)}.hero .up{color:#ff9a9a}.hero .dn{color:#6fe0b0}
+.bu{fill:light-dark(#c8102e,#ff8080)}.bd{fill:light-dark(#00713f,#52d39b)}.up{color:light-dark(#c8102e,#ff8080)}.dn{color:light-dark(#00713f,#52d39b)}.hero .up{color:#ff9a9a}.hero .dn{color:#6fe0b0}
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}.three>div{display:grid;gap:2px;align-content:start}.three b{font-size:calc(18px*var(--fz));line-height:1.25}
 .col{display:grid;gap:inherit;align-content:start}.sub{margin-top:20px}.sub h3{font-size:calc(16px*var(--fz))}.sub .n{font-weight:600}.r .n small{display:block;font-size:calc(14px*var(--fz));font-weight:500}
 .err{color:var(--act);font-weight:500;margin-top:10px}.err:empty{display:none}.ol{list-style:decimal;padding-left:1.3em;margin-top:8px}[hidden]{display:none!important}
@@ -213,3 +213,4 @@ body:not(.out) #toast{bottom:16px}body:not(.out) #upb{bottom:12px;left:84px}
 .hme:has(.plot)>.in{width:100%;margin:0}.hme:has(.plot)>.in:first-of-type{grid-area:1/1/5/2;padding-right:0}.hme:has(.plot)>:not(.gear):not(.in:first-of-type){grid-column:2}
 .hme:has(.plot) .hm{min-height:0}.hme:has(.plot) .hx{width:100%}.hme:has(.plot) .isle{display:none}.hme:has(.plot) .plot{height:186px}
 }
+.card .kp3{gap:8px}.card .kp3 dd{font-size:calc(18px*var(--fz));white-space:nowrap}.card .kp3 dd small.m{display:block;color:var(--mute)}
